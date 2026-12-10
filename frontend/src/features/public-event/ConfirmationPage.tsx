@@ -35,6 +35,7 @@ export function ConfirmationPage() {
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-muted/40 px-4 py-10">
+      <title>{`Registered: ${r.event_name}`}</title>
       <div className="grid w-full max-w-md gap-6 rounded-2xl bg-background p-6 shadow-sm ring-1 ring-foreground/10">
         <div className="grid justify-items-center gap-2 text-center">
           <CheckCircle2Icon aria-hidden className="size-10 text-green-600" />

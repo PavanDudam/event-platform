@@ -57,7 +57,8 @@ export function DashboardPage() {
                 </CardContent>
               )
               return (
-                <Card key={label as string} size="sm" className={to ? 'transition hover:ring-foreground/25' : undefined}>
+                // Registrations has no link and is the 5th card: full width on phones so it doesn't sit alone.
+                <Card key={label as string} size="sm" className={to ? 'transition hover:ring-foreground/25' : 'col-span-2 md:col-span-1'}>
                   {to ? <Link to={to as string}>{body}</Link> : body}
                 </Card>
               )

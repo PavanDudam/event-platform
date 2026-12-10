@@ -21,7 +21,8 @@ export function ReviewStep({ event }: { event: OrgEvent }) {
     { ok: !!(event.starts_at && event.ends_at), label: 'Start and end time set' },
     { ok: !event.starts_at || new Date(event.starts_at).getTime() > now, label: 'Starts in the future' },
     { ok: event.mode === 'offline' ? !!event.venue : !!event.online_link, label: event.mode === 'offline' ? 'Venue set' : 'Online link set' },
-    { ok: ticketList.length > 0, label: 'At least one ticket category' },
+    // Unknown when the ticket list failed to load, so don't claim it's missing.
+    ...(tickets.isError ? [] : [{ ok: ticketList.length > 0, label: 'At least one ticket category' }]),
   ]
 
   return (
@@ -51,11 +52,20 @@ export function ReviewStep({ event }: { event: OrgEvent }) {
           {event.reg_end_at ? `closes ${formatEventTime(event.reg_end_at, tz)}` : 'closes when the event ends'}
         </Row>
         <Row label="Tickets">
-          {tickets.isPending
-            ? 'Loading…'
-            : ticketList.length
-              ? ticketList.map((t) => `${t.name} (${t.quantity})`).join(', ')
-              : 'None yet'}
+          {tickets.isPending ? (
+            'Loading…'
+          ) : tickets.isError ? (
+            <span className="text-destructive">
+              Couldn't load tickets.{' '}
+              <button type="button" className="underline underline-offset-4" onClick={() => tickets.refetch()}>
+                Try again
+              </button>
+            </span>
+          ) : ticketList.length ? (
+            ticketList.map((t) => `${t.name} (${t.quantity})`).join(', ')
+          ) : (
+            'None yet'
+          )}
         </Row>
         <Row label="Capacity">{event.max_registrations ?? (seats ? `${seats} (sum of tickets)` : 'Not set')}</Row>
         {event.description && <Row label="Description"><span className="whitespace-pre-line">{event.description}</span></Row>}

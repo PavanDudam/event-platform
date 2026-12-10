@@ -767,7 +767,7 @@ VITE_API_BASE_URL=http://localhost:8000/api/v1
 - Migrations run via Alembic only. No `create_all` in production.
 - Frontend env vars (`VITE_API_BASE_URL`, plus `NODE_VERSION` if the Pages default is old) are set in the Pages project settings. Vite inlines them at **build time**, so changing one requires a redeploy.
 - Backend `FRONTEND_ORIGINS` in production = `https://<project>.pages.dev`.
-- A `seed.py` script creates a demo org with a sample event, tickets, page, and form, so reviewers and the demo video have data. Test credentials go in the README.
+- `scripts/seed.py` (`cd backend && .venv/bin/python -m scripts.seed`) creates the demo org `demo@example.com` (password `demo12345`, or `SEED_PASSWORD`) with a published showcase event, a past event, a cancelled one and a draft, plus 40 registrations. It uses `DATABASE_URL`, so the same command seeds Neon. Test credentials go in the README.
 - Deployment host spin-down note: free tiers sleep, so the first request may be slow (mention in README).
 
 ---
@@ -849,6 +849,8 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D51 | Publish pre-check failures are a 422 `PUBLISH_CHECKS_FAILED` with one message per problem in `fields`; a disallowed move is 409 `INVALID_TRANSITION` | The Settings tab shows the list as a checklist; drafts can't be cancelled (delete them instead) |
 | D52 | Participants list, detail and CSV live in `participant_service.py` (no separate `export_service.py`); one filter function feeds both list and export | The export always matches what's on screen. Date filters are whole days in the event's timezone |
 | D53 | CSV export runs the query before the response starts, then streams the encoded rows (UTF-8 with BOM for Excel) | The DB session closes before a lazy generator would run. Rows sit in memory: fine at this scale, page with `yield_per` if needed |
+| D54 | `scripts/seed.py` builds the demo data through the real services (signup, create, form, page, publish, register), with a fixed random seed; it does nothing if `demo@example.com` exists. The past event is published, then its dates are moved back in SQL | Seed data passes the same validation as UI input and the same command seeds production safely. Publish rejects past dates, so a "past" event can only be made by shifting dates afterwards |
+| D55 | One router `errorElement` (`CrashPage`) for every route, and React 19 `<title>` on the public pages | A render crash shows a reload button instead of a blank page; shared links show the event name in the tab |
 
 ---
 

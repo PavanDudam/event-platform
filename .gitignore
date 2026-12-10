@@ -1,0 +1,23 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# node
+node_modules/
+dist/
+
+# local uploads (dev storage backend)
+backend/uploads/
+backend/uploads-test/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store

@@ -47,18 +47,18 @@ Assumption (goes in README): participants register as guests. Uniqueness is enfo
 
 | Layer | Choice | Why |
 |---|---|---|
-| Frontend | React 18 + TypeScript + Vite | Known stack. Public page needs no SSR/SEO, so a SPA is faster to ship than Next.js |
+| Frontend | React 19 + TypeScript + Vite | Known stack. Public page needs no SSR/SEO, so a SPA is faster to ship than Next.js |
 | UI | Tailwind CSS + shadcn/ui | Professional, responsive with minimal effort |
 | Server state | TanStack Query | Caching, loading and error states for free |
 | Forms | React Hook Form + Zod | Client validation. Zod schema is generated from the dynamic form config |
-| Backend | FastAPI (Python 3.12) | Pydantic validation, DI for auth, auto API docs at `/docs` |
+| Backend | FastAPI (Python 3.11+) | Pydantic validation, DI for auth, auto API docs at `/docs` |
 | ORM / migrations | SQLAlchemy 2.0 (**sync**, psycopg3) + Alembic | Typed models, versioned schema. Sync `def` routes run in FastAPI's threadpool: concurrent enough, simpler to debug and test than async |
 | Database | PostgreSQL 16 | Relational data, transactions, row locks, JSONB, indexes |
-| Auth | JWT (HS256) + bcrypt (passlib) | Standard, stateless |
+| Auth | JWT (HS256, PyJWT) + bcrypt (used directly) | Standard, stateless. `passlib` is unmaintained and breaks with current `bcrypt`, so the `bcrypt` package is called directly |
 | Email | SMTP (Gmail app password, or Brevo) behind an interface | Delivers to any recipient on a free tier. Resend's sandbox only sends to the account owner's address without a verified domain, so visitors would never get mail |
 | File storage | Cloudinary behind an interface (local-disk impl for dev) | Deployed hosts have ephemeral disks |
 | Tests | pytest + FastAPI TestClient + a real Postgres | Concurrency test needs real locking |
-| Local dev | Docker Compose (Postgres only) | One-command DB setup; API and web run natively |
+| Local dev | Docker Compose (Postgres only, host port **5433**) | One-command DB setup; API and web run natively. 5433 avoids clashing with a locally installed Postgres on 5432 |
 | Deploy | Cloudflare Pages (web), Render/Railway (API), Neon/Supabase (Postgres) | Free tiers. Pages chosen over Vercel because I already know it; for a static SPA they are equivalent |
 
 **Why Postgres and not Mongo:** the domain is relational (org → event → tickets → registrations), capacity needs transactions and row locks, and JSONB covers the flexible parts (page sections, form schema, answers).
@@ -148,9 +148,10 @@ event-platform/
 │   │   │   ├── errors.py         # domain exceptions + handlers
 │   │   │   └── rate_limit.py
 │   │   ├── db/
-│   │   │   ├── base.py           # declarative Base + imports EVERY model (Alembic autogenerate needs it)
+│   │   │   ├── base.py           # declarative Base, constraint naming convention, id/created_at mixins
 │   │   │   └── session.py
-│   │   ├── models/               # organization, event, ticket_category, registration, admin
+│   │   ├── models/               # organization, event, ticket_category, registration, admin.
+│   │   │                         # __init__.py imports EVERY model (Alembic autogenerate needs it)
 │   │   ├── schemas/              # pydantic: request/response, page_config, form_schema
 │   │   ├── routers/
 │   │   │   ├── auth.py, dashboard.py, events.py (incl. banner/logo upload), tickets.py,
@@ -158,6 +159,7 @@ event-platform/
 │   │   │   ├── public.py, admin.py
 │   │   ├── services/
 │   │   │   ├── event_service.py       # create/update/publish rules, state machine
+│   │   │   ├── auth_service.py        # signup (incl. logo), login
 │   │   │   ├── slug_service.py
 │   │   │   ├── registration_state.py  # THE "is registration open?" function (section 7)
 │   │   │   ├── registration_service.py# THE transaction (sections 10, 11)
@@ -176,7 +178,7 @@ event-platform/
     └── src/
         ├── main.tsx, App.tsx, routes.tsx
         ├── api/                  # axios client, typed endpoint functions
-        ├── auth/                 # AuthContext, ProtectedRoute
+        ├── auth/                 # AuthContext, routeGuards (ProtectedRoute, GuestRoute)
         ├── components/ui/        # shadcn primitives
         ├── components/common/    # Spinner, EmptyState, ErrorBanner, ConfirmDialog
         ├── components/event-page/# EventPageRenderer, section renderers, registration panel.
@@ -426,7 +428,7 @@ The public page shows `effective_remaining` per category and a reason code when 
 
 | Concern | Decision |
 |---|---|
-| Passwords | bcrypt via passlib, min length 8, never logged or returned |
+| Passwords | bcrypt, min length 8, max 72 bytes (bcrypt's limit), never logged or returned. Login always runs one bcrypt check, even for unknown emails, so timing doesn't reveal which emails exist |
 | Tokens | JWT HS256, 24h expiry, claims `sub`, `role`, `exp`. Sent as `Authorization: Bearer`. Stored in memory + localStorage (trade-off documented: simpler cross-domain deploy, mitigated by no HTML rendering of user text) |
 | AuthZ | `get_current_org` dependency loads the org, rejects if inactive. Every org query includes `org_id`. Foreign resources return **404** (not 403), so IDs can't be probed |
 | Tenant isolation | FastAPI dependency `get_owned_event` in `core/deps.py` (takes `event_id` from the path, the current org and the DB session; loads `WHERE id = :event_id AND org_id = :org_id`; raises NotFound otherwise) is the only way routers load an event. Routers declare `event: Event = Depends(get_owned_event)`, so isolation is visible in every route signature. Tickets/registrations are reached through the event |
@@ -731,11 +733,12 @@ Manual-first on the demo flow, plus a small automated suite for the risky logic 
 **backend/.env.example**
 ```
 APP_ENV=development
-DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/events
+DATABASE_URL=postgresql+psycopg://events:events@localhost:5433/events
 JWT_SECRET=change-me-to-a-long-random-string
 JWT_EXPIRE_MINUTES=1440
 FRONTEND_ORIGINS=http://localhost:5173
 PUBLIC_APP_URL=http://localhost:5173
+PUBLIC_API_URL=http://localhost:8000     # builds URLs for locally stored uploads
 STORAGE_BACKEND=local            # local | cloudinary
 CLOUDINARY_URL=
 EMAIL_BACKEND=console            # console | smtp
@@ -822,6 +825,7 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D28 | `get_owned_event` is a FastAPI dependency in `core/deps.py` | Tenant isolation is visible in every route signature |
 | D29 | Shared renderer in `components/event-page/`; `services/registration_state.py`; no `routers/uploads.py`; add `scripts/seed.py`; `requirements.txt` only | Each shared piece has exactly one home; upload routes live with the resource they belong to |
 | D30 | Cloudflare Pages instead of Vercel for the frontend | Familiar platform, equivalent for a static SPA, SPA fallback needs no config file. Trade-off: Pages preview URLs are not in the CORS allowlist |
+| D31 | Block 1 as built: React 19, Python 3.11+, PyJWT + direct `bcrypt` (no passlib), Compose Postgres on 5433, `auth_service.py`, model registry in `models/__init__.py` (importing models from `db/base.py` would be circular) | Matches the code; each is a version or wiring detail, not a design change |
 
 ---
 

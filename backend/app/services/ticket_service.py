@@ -34,6 +34,18 @@ def _name_taken() -> Conflict:
     return Conflict(msg, code="TICKET_NAME_TAKEN", fields={"name": msg})
 
 
+def _check_name_free(db: Session, event: Event, name: str, exclude_id: uuid.UUID | None = None) -> None:
+    """"VIP" and "vip" count as the same category. Safe from races because every ticket
+    write holds the event row lock; UNIQUE(event_id, name) stays as the exact-match backstop."""
+    query = select(TicketCategory.id).where(
+        TicketCategory.event_id == event.id, func.lower(TicketCategory.name) == name.lower()
+    )
+    if exclude_id:
+        query = query.where(TicketCategory.id != exclude_id)
+    if db.scalar(query) is not None:
+        raise _name_taken()
+
+
 def _commit(db: Session) -> None:
     try:
         db.commit()
@@ -64,6 +76,8 @@ def _get_ticket(db: Session, event: Event, ticket_id: uuid.UUID) -> TicketCatego
 
 
 def create_ticket(db: Session, event: Event, data: TicketCreate) -> TicketOut:
+    _lock_event(db, event)
+    _check_name_free(db, event, data.name)
     sort_order = data.sort_order
     if sort_order is None:
         last = db.scalar(select(func.max(TicketCategory.sort_order)).where(TicketCategory.event_id == event.id))
@@ -84,6 +98,8 @@ def update_ticket(db: Session, event: Event, ticket_id: uuid.UUID, data: TicketU
 
     _lock_event(db, event)
     ticket = _get_ticket(db, event, ticket_id)
+    if "name" in values:
+        _check_name_free(db, event, values["name"], exclude_id=ticket.id)
     registered = _registered_counts(db, event.id).get(ticket.id, 0)
     if "quantity" in values and values["quantity"] < registered:
         msg = f"{registered} people already registered for this category."

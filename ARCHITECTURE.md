@@ -832,6 +832,7 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D34 | `tzdata` pinned in `requirements.txt`; event timezone validated with `zoneinfo` | Hosts without a system tz database would otherwise reject every timezone name |
 | D35 | Ticket PATCH/DELETE lock the event row (`FOR UPDATE`) before counting registrations | Same lock as the registration transaction, so quantity can't drop below a count that is being raised concurrently |
 | D36 | Native `<select>` (shadcn `native-select`) for status, timezone and similar pickers | ~400 timezones; native select is accessible, mobile-friendly and needs no extra component |
+| D37 | Ticket category names are unique per event ignoring case ("VIP" = "vip"), checked in the service under the event row lock | Visitors can't tell near-duplicates apart. Lock makes the check race-free, so no functional index migration is needed; `UNIQUE(event_id, name)` stays as the exact-match backstop |
 
 ---
 

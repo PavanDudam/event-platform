@@ -50,6 +50,12 @@ def test_ticket_validation(client):
     res = client.post(url, json={"name": "VIP", "quantity": 5}, headers=h)
     assert res.status_code == 409
     assert res.json()["error"]["fields"]["name"]
+    assert client.post(url, json={"name": "vip", "quantity": 5}, headers=h).status_code == 409  # any case
+
+    general = client.post(url, json={"name": "General", "quantity": 5}, headers=h).json()
+    assert client.patch(f"{url}/{general['id']}", json={"name": "Vip"}, headers=h).status_code == 409
+    # Renaming a category to a different case of its own name is fine.
+    assert client.patch(f"{url}/{general['id']}", json={"name": "GENERAL"}, headers=h).status_code == 200
 
 
 def test_quantity_and_delete_respect_registrations(client):

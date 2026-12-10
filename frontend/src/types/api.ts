@@ -129,7 +129,7 @@ export interface PageConfig {
   sections: Section[]
 }
 
-// ---- Public page payload (GET /events/:id/preview now, /public/events/:slug in block 4) ----
+// ---- Public page payload (GET /public/events/:slug, and GET /events/:id/preview for organizers) ----
 export type ClosedReason = 'cancelled' | 'not_published' | 'closed_by_organizer' | 'not_started' | 'ended' | 'sold_out'
 
 export interface PublicEvent {
@@ -154,4 +154,19 @@ export interface PublicEvent {
   form_schema: FormSchema
   categories: { id: string; name: string; description: string | null; remaining: number }[]
   registration_state: { open: boolean; reason: ClosedReason | null }
+}
+
+// ---- Registration confirmation (POST /public/events/:slug/register, GET /public/registrations/:code) ----
+export interface Confirmation {
+  reg_code: string
+  full_name: string
+  category_name: string
+  created_at: string
+  event_name: string
+  event_slug: string
+  starts_at: string | null
+  ends_at: string | null
+  timezone: string
+  mode: EventMode
+  venue: string | null
 }

@@ -55,7 +55,7 @@ Assumption (goes in README): participants register as guests. Uniqueness is enfo
 | ORM / migrations | SQLAlchemy 2.0 (**sync**, psycopg3) + Alembic | Typed models, versioned schema. Sync `def` routes run in FastAPI's threadpool: concurrent enough, simpler to debug and test than async |
 | Database | PostgreSQL 16 | Relational data, transactions, row locks, JSONB, indexes |
 | Auth | JWT (HS256, PyJWT) + bcrypt (used directly) | Standard, stateless. `passlib` is unmaintained and breaks with current `bcrypt`, so the `bcrypt` package is called directly |
-| Email | SMTP (Gmail app password, or Brevo) behind an interface | Delivers to any recipient on a free tier. Resend's sandbox only sends to the account owner's address without a verified domain, so visitors would never get mail |
+| Email | Brevo transactional **HTTP API** (via `httpx`) behind an interface | Render's free tier blocks outbound SMTP ports (25/465/587), so SMTP (Gmail or Brevo) can't send from the deployed API; an HTTPS API can. Brevo's free plan (~300/day) delivers to any recipient with only a verified sender address. Resend's sandbox only sends to the account owner without a verified domain |
 | File storage | Cloudinary behind an interface (local-disk impl for dev) | Deployed hosts have ephemeral disks |
 | Tests | pytest + FastAPI TestClient + a real Postgres | Concurrency test needs real locking |
 | Local dev | Docker Compose (Postgres only, host port **5433**) | One-command DB setup; API and web run natively. 5433 avoids clashing with a locally installed Postgres on 5432 |
@@ -84,7 +84,7 @@ flowchart LR
   end
   DB[(PostgreSQL)]
   CL[(Cloudinary: images)]
-  EM[SMTP: Gmail / Brevo]
+  EM[Brevo HTTP API: email]
 
   V --> FE
   O --> FE
@@ -169,7 +169,7 @@ event-platform/
 │   │   │   ├── page_service.py        # page replace, page images, public_view() payload
 │   │   │   ├── stats_service.py
 │   │   │   ├── export_service.py      # CSV streaming
-│   │   │   ├── email_service.py       # interface + SMTP/console impls
+│   │   │   ├── email_service.py       # interface + Brevo API/console impls
 │   │   │   └── storage_service.py     # interface + Cloudinary/local impl
 │   │   └── templates/email/confirmation.html
 │   └── tests/
@@ -444,7 +444,7 @@ The public page shows `effective_remaining` per category and a reason code when 
 | CORS | Allow only the configured frontend origin(s): `http://localhost:5173` locally, `https://<project>.pages.dev` in production. Pages preview deployments (`<hash>.<project>.pages.dev`) are intentionally not allowed; demo from the production URL |
 | Secrets | Only in `.env` (git-ignored). `.env.example` has placeholders. A startup check fails if `JWT_SECRET` is default/short in production |
 | Enumeration | Login returns a generic "Invalid credentials". Signup does reveal duplicate email (accepted for UX) |
-| Confirmation page | Reached by `reg_code` (random 10 chars from base32, ~50 bits). Returns only name, event, category, code. No email or answers |
+| Confirmation page | Reached by `reg_code` (random 10 chars from base32, ~50 bits). Returns only name, event (name, time, venue), category, code. No email, answers or online link (D47) |
 | Headers | Cut for this deadline. Cloudflare Pages serves the SPA; add `X-Content-Type-Options`/`Referrer-Policy` middleware later if time allows |
 
 ---
@@ -662,7 +662,7 @@ const sectionRegistry = {
 ### Email
 ```
 EmailService.send_confirmation(to, event, registration)   # interface
-SmtpEmailService (Gmail app password / Brevo) | ConsoleEmailService (dev)
+BrevoEmailService (POST https://api.brevo.com/v3/smtp/email) | ConsoleEmailService (dev)
 ```
 - Triggered via FastAPI `BackgroundTasks` after the transaction commits.
 - Content: event name, date, venue, ticket category, registration ID, link to the confirmation page.
@@ -744,12 +744,10 @@ PUBLIC_APP_URL=http://localhost:5173
 PUBLIC_API_URL=http://localhost:8000     # builds URLs for locally stored uploads
 STORAGE_BACKEND=local            # local | cloudinary
 CLOUDINARY_URL=
-EMAIL_BACKEND=console            # console | smtp
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=
-SMTP_PASSWORD=                   # Gmail app password, never the account password
-EMAIL_FROM=events@example.com
+EMAIL_BACKEND=console            # console | brevo
+BREVO_API_KEY=                   # set in Render env vars only, never committed
+EMAIL_FROM=events@example.com    # must be a sender verified in Brevo
+EMAIL_FROM_NAME=Eventful
 ```
 
 **frontend/.env.example**
@@ -764,7 +762,7 @@ VITE_API_BASE_URL=http://localhost:8000/api/v1
 | API | `uvicorn --reload` | Render / Railway, `alembic upgrade head` on release, start with `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'` |
 | Web | `vite dev` | Cloudflare Pages: build `npm run build`, output `dist`. No SPA config file: with no `404.html` in the build, Pages serves `index.html` for unknown routes, so `/event/:slug` works on refresh. Do **not** add a `/* /index.html 200` `_redirects` rule (Pages can flag it as a loop) |
 | Files | local disk | Cloudinary |
-| Email | console log | SMTP (Gmail app password / Brevo) |
+| Email | console log | Brevo HTTP API |
 
 - Migrations run via Alembic only. No `create_all` in production.
 - Frontend env vars (`VITE_API_BASE_URL`, plus `NODE_VERSION` if the Pages default is old) are set in the Pages project settings. Vite inlines them at **build time**, so changing one requires a redeploy.
@@ -783,7 +781,7 @@ Re-planned Thu 10 Dec: the original Wed-night block slipped, so about 1.5 days r
 | **Thu block 1** | Repo, Compose Postgres, all models + one migration (incl. `is_taken_down`), auth (signup with logo, login, `get_current_org`), `get_owned_event`, protected frontend shell. **Deploy the skeleton** (Render + Neon + Cloudflare Pages) and confirm CORS, env vars and proxy headers work |
 | **Thu block 2** | Events CRUD, slug service, uploads, 4-step wizard (draft created at step 1), ticket CRUD |
 | **Thu night** | Form schema API + validator + builder UI; page config API + builder UI + shared renderer + preview |
-| **Fri AM** | Public page, **registration transaction**, confirmation page + QR, SMTP email |
+| **Fri AM** | Public page, **registration transaction**, confirmation page + QR, confirmation email (Brevo API) |
 | **Fri midday** | Event stats, participants (search, filter, detail), CSV export, org dashboard, publish/unpublish/close/cancel/delete |
 | **Fri PM** | Loading/empty/error states, mobile pass, `test_capacity` + `test_isolation`, seed data, redeploy |
 | **Fri 7 to 9 PM** | README, demo video, submit (**target 9 PM, not 11:50**) |
@@ -812,7 +810,7 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D12 | Slug fixed at creation | Published links never break |
 | D13 | Email via background task after commit, no retry queue | Registration never fails because of email. Limitation documented |
 | D14 | Up/down reorder, one template for P0 | Meets the brief. Drag-and-drop and templates are bonus |
-| D15 | SMTP (Gmail app password / Brevo) instead of Resend | Resend's sandbox only delivers to the account owner without a verified domain; visitors must receive confirmations |
+| D15 | ~~SMTP (Gmail app password / Brevo) instead of Resend~~ (superseded by D45) | Resend's sandbox only delivers to the account owner without a verified domain; visitors must receive confirmations |
 | D16 | uvicorn `--proxy-headers` on Render | Without it all clients share the proxy IP and the rate limiter locks everyone out |
 | D17 | Public GET returns `published` and `cancelled` events | Fixes a contradiction: the cancelled page must render a message, not a 404 |
 | D18 | Wizard creates the draft at step 1 | Media upload needs an event id; abandoned wizards become ordinary drafts |
@@ -842,6 +840,11 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D42 | New form fields get their `key` from the label on first save, then it never changes | Readable keys (`year_of_study`) without asking organizers to type identifiers |
 | D43 | Page fonts load from the Google Fonts CDN (allowlist only) | One line; self-hosting with `@fontsource` is the upgrade if third-party requests matter |
 | D44 | Page image URLs must be https, except our own local-dev upload URLs (`PUBLIC_API_URL/uploads/…`) | Local disk storage serves over http in development; production (Cloudinary) is https anyway |
+| D45 | Email via Brevo's HTTP API instead of SMTP; replaces D15 | Render's free tier blocks outbound SMTP ports 25/465/587 (since Sept 2025), so Gmail/Brevo SMTP would time out in production. An HTTPS API works on any plan and needs no new package (`httpx` is already installed). Trade-off: a free-mail sender address without domain authentication may land in spam |
+| D46 | Block 4 as built: the registration re-check under the lock reuses `registration_state()`; the insert runs in a savepoint so a `reg_code` collision retries without losing the event lock; closed and sold-out return 409 `REGISTRATION_CLOSED` / `SOLD_OUT`, duplicates 409 `DUPLICATE` | One "is it open?" rule for GET and POST; the lock is held from re-check to commit |
+| D47 | Confirmation payload also carries event time, timezone, mode and venue (still no email, answers or `online_link`) | The page is useful on its own; nothing sensitive is added |
+| D48 | Confirmation email HTML is built inline in `email_service.py` (values escaped) instead of `templates/email/confirmation.html` | One short email doesn't need a template engine. Move to a Jinja template if more emails are added |
+| D49 | QR code encodes the confirmation URL, rendered client-side with `qrcode.react` | Scanning opens the confirmation; no server image generation. There is no check-in feature to encode anything else for |
 
 ---
 
@@ -861,7 +864,7 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 ## 24. Known limitations (to state honestly in the README)
 
 - No seat holds: a visitor can fill the form and still hit "sold out" at submit.
-- Emails are fire-and-forget (no retries, no outbox). Gmail SMTP has a daily send cap (about 500), fine for a demo.
+- Emails are fire-and-forget (no retries, no outbox). Brevo's free plan caps sending (about 300/day), fine for a demo. Without a verified domain, mail from a free-mail sender may land in spam.
 - In-memory rate limiter works for a single instance only.
 - JWT in browser storage (no refresh tokens, no token revocation before expiry, other than deactivation checks).
 - Cancelled events keep their registrations but do not notify participants.

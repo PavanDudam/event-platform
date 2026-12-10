@@ -77,7 +77,7 @@ export function EventWizardPage() {
             Back
           </Button>
           {step === 'review' ? (
-            <Button nativeButton={false} render={<Link to="/app/events" />}>Finish</Button>
+            <Button nativeButton={false} render={<Link to={`/app/events/${event.id}`} />}>Finish</Button>
           ) : (
             <div className="flex items-center gap-3">
               {step === 'tickets' && !hasTickets && (

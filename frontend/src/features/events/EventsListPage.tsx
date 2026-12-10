@@ -172,7 +172,7 @@ export function EventsListPage() {
 function EventCard({ event }: { event: OrgEvent }) {
   return (
     <Link
-      to={`/app/events/${event.id}/setup`}
+      to={`/app/events/${event.id}`}
       className="flex h-full flex-col overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 transition hover:ring-foreground/25 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
     >
       {event.banner_url ? (

@@ -125,9 +125,10 @@ function toPayload(v: FormValues): EventInput & { name: string } {
 interface DetailsStepProps {
   event?: OrgEvent
   onSaved: (event: OrgEvent, created: boolean) => void
+  submitLabel?: string
 }
 
-export function DetailsStep({ event, onSaved }: DetailsStepProps) {
+export function DetailsStep({ event, onSaved, submitLabel }: DetailsStepProps) {
   const queryClient = useQueryClient()
   const timezones = useMemo(() => timezoneOptions(), [])
 
@@ -138,6 +139,7 @@ export function DetailsStep({ event, onSaved }: DetailsStepProps) {
     control,
     setValue,
     getValues,
+    reset,
     formState: { errors, isDirty },
   } = useForm<FormInput, unknown, FormValues>({ resolver: zodResolver(schema), defaultValues: toFormValues(event) })
   const mode = useWatch({ control, name: 'mode' })
@@ -148,6 +150,7 @@ export function DetailsStep({ event, onSaved }: DetailsStepProps) {
     onSuccess: (saved) => {
       queryClient.setQueryData(['events', saved.id], saved)
       queryClient.invalidateQueries({ queryKey: ['events', 'list'] })
+      reset(toFormValues(saved)) // the saved values become the new baseline for isDirty
       if (!event) toast.success('Draft created.')
       onSaved(saved, !event)
     },
@@ -289,7 +292,7 @@ export function DetailsStep({ event, onSaved }: DetailsStepProps) {
       <div className="flex justify-end">
         <Button type="submit" disabled={mutation.isPending}>
           {mutation.isPending && <Spinner className="text-current" />}
-          {event ? 'Save and continue' : 'Create draft and continue'}
+          {submitLabel ?? (event ? 'Save and continue' : 'Create draft and continue')}
         </Button>
       </div>
     </form>

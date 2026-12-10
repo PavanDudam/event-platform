@@ -12,7 +12,7 @@ from app.models import Event, Registration, TicketCategory
 from app.schemas.ticket import TicketCreate, TicketOut, TicketUpdate
 
 
-def _registered_counts(db: Session, event_id: uuid.UUID) -> dict[uuid.UUID, int]:
+def registered_counts(db: Session, event_id: uuid.UUID) -> dict[uuid.UUID, int]:
     rows = db.execute(
         select(Registration.category_id, func.count())
         .where(Registration.event_id == event_id)
@@ -62,7 +62,7 @@ def list_tickets(db: Session, event: Event) -> list[TicketOut]:
         .where(TicketCategory.event_id == event.id)
         .order_by(TicketCategory.sort_order, TicketCategory.name)
     ).all()
-    counts = _registered_counts(db, event.id)
+    counts = registered_counts(db, event.id)
     return [_out(t, counts.get(t.id, 0)) for t in tickets]
 
 
@@ -100,7 +100,7 @@ def update_ticket(db: Session, event: Event, ticket_id: uuid.UUID, data: TicketU
     ticket = _get_ticket(db, event, ticket_id)
     if "name" in values:
         _check_name_free(db, event, values["name"], exclude_id=ticket.id)
-    registered = _registered_counts(db, event.id).get(ticket.id, 0)
+    registered = registered_counts(db, event.id).get(ticket.id, 0)
     if "quantity" in values and values["quantity"] < registered:
         msg = f"{registered} people already registered for this category."
         raise ValidationFailed(msg, fields={"quantity": f"Must be at least {registered}."})
@@ -113,7 +113,7 @@ def update_ticket(db: Session, event: Event, ticket_id: uuid.UUID, data: TicketU
 def delete_ticket(db: Session, event: Event, ticket_id: uuid.UUID) -> None:
     _lock_event(db, event)
     ticket = _get_ticket(db, event, ticket_id)
-    if _registered_counts(db, event.id).get(ticket.id, 0):
+    if registered_counts(db, event.id).get(ticket.id, 0):
         raise Conflict("This category has registrations and can't be deleted.", code="TICKET_HAS_REGISTRATIONS")
     db.delete(ticket)
     db.commit()

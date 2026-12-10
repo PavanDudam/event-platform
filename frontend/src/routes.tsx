@@ -5,7 +5,11 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SignupPage } from '@/features/auth/SignupPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
+import { DetailsTab, EventShell, OverviewTab, TicketsTab } from '@/features/events/EventShell'
+import { EventPreviewPage } from '@/features/events/EventPreviewPage'
 import { EventsListPage } from '@/features/events/EventsListPage'
+import { FormBuilderTab } from '@/features/form-builder/FormBuilderTab'
+import { PageBuilderTab } from '@/features/page-builder/PageBuilderTab'
 import { EventWizardPage } from '@/features/events/wizard/EventWizardPage'
 import { NotFoundPage } from '@/components/common/NotFoundPage'
 
@@ -30,8 +34,21 @@ export const router = createBrowserRouter([
           { path: 'events', element: <EventsListPage /> },
           { path: 'events/new', element: <EventWizardPage /> },
           { path: 'events/:id/setup', element: <EventWizardPage /> },
+          {
+            path: 'events/:id',
+            element: <EventShell />,
+            children: [
+              { index: true, element: <OverviewTab /> },
+              { path: 'details', element: <DetailsTab /> },
+              { path: 'page', element: <PageBuilderTab /> },
+              { path: 'form', element: <FormBuilderTab /> },
+              { path: 'tickets', element: <TicketsTab /> },
+            ],
+          },
         ],
       },
+      // Full-page preview without the app chrome, so it looks like the public page.
+      { path: '/app/events/:id/preview', element: <EventPreviewPage /> },
     ],
   },
   { path: '*', element: <NotFoundPage /> },

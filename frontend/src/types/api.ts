@@ -170,3 +170,51 @@ export interface Confirmation {
   mode: EventMode
   venue: string | null
 }
+
+// ---- Stats, participants, dashboard ----
+export type LifecycleAction = 'publish' | 'unpublish' | 'close-registrations' | 'reopen-registrations' | 'cancel'
+
+export interface EventStats {
+  registered: number
+  capacity: number
+  remaining: number
+  categories: { id: string; name: string; quantity: number; registered: number; remaining: number }[]
+}
+
+export interface Participant {
+  id: string
+  reg_code: string
+  full_name: string
+  email: string
+  phone: string | null
+  category_id: string
+  category_name: string
+  created_at: string
+}
+
+export interface ParticipantDetail extends Participant {
+  answers: Record<string, string | number | string[]>
+}
+
+export interface ParticipantFilters {
+  search?: string
+  category_id?: string
+  from?: string
+  to?: string
+}
+
+export interface DashboardSummary {
+  total_events: number
+  active_events: number
+  upcoming_events: number
+  past_events: number
+  total_registrations: number
+  recent_registrations: {
+    reg_code: string
+    full_name: string
+    event_id: string
+    event_name: string
+    category_name: string
+    created_at: string
+  }[]
+}

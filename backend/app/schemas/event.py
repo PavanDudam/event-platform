@@ -17,7 +17,7 @@ EventMode = Literal["online", "offline"]
 
 class EventFields(BaseModel):
     """Editable event details. Everything is optional so drafts can be saved half-filled;
-    publish (block 5) checks the required ones."""
+    publish (event_service.publish_problems) checks the required ones."""
 
     name: str | None = Field(default=None, min_length=2, max_length=120)
     description: str | None = Field(default=None, max_length=5000)

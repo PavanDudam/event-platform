@@ -44,6 +44,32 @@ def update_event(db: DbSession, event: OwnedEvent, body: EventUpdate) -> EventOu
     return EventOut.model_validate(event_service.update_event(db, event, body))
 
 
+# Explicit paths: a "/{event_id}/{action}" param would also catch /tickets, /banner and /logo.
+@router.post("/{event_id}/publish")
+def publish(db: DbSession, event: OwnedEvent) -> EventOut:
+    return EventOut.model_validate(event_service.change_status(db, event, "publish"))
+
+
+@router.post("/{event_id}/unpublish")
+def unpublish(db: DbSession, event: OwnedEvent) -> EventOut:
+    return EventOut.model_validate(event_service.change_status(db, event, "unpublish"))
+
+
+@router.post("/{event_id}/close-registrations")
+def close_registrations(db: DbSession, event: OwnedEvent) -> EventOut:
+    return EventOut.model_validate(event_service.change_status(db, event, "close-registrations"))
+
+
+@router.post("/{event_id}/reopen-registrations")
+def reopen_registrations(db: DbSession, event: OwnedEvent) -> EventOut:
+    return EventOut.model_validate(event_service.change_status(db, event, "reopen-registrations"))
+
+
+@router.post("/{event_id}/cancel")
+def cancel(db: DbSession, event: OwnedEvent) -> EventOut:
+    return EventOut.model_validate(event_service.change_status(db, event, "cancel"))
+
+
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_event(db: DbSession, event: OwnedEvent) -> Response:
     event_service.delete_event(db, event)

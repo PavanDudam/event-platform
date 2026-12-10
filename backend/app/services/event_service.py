@@ -1,16 +1,18 @@
-"""Event create/list/update/delete rules. Publish and the rest of the state machine arrive in block 5."""
+"""Event create/list/update/delete rules and the lifecycle state machine (ARCHITECTURE.md section 7)."""
 
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errors import ValidationFailed
-from app.models import Event, Organization
+from app.core.errors import Conflict, ValidationFailed
+from app.models import Event, Organization, TicketCategory
 from app.schemas.event import EventCreate, EventUpdate
 from app.services import slug_service
 from app.services.storage_service import save_image
+from app.services.ticket_service import lock_event
 
 SLUG_RETRIES = 3
 NOT_NULL_FIELDS = ("name", "timezone", "mode")
@@ -71,7 +73,7 @@ def create_event(db: Session, org: Organization, data: EventCreate) -> Event:
     raise AssertionError("unreachable")
 
 
-def _escape_like(text: str) -> str:
+def escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
@@ -94,7 +96,7 @@ def list_events(
     elif when == "past":
         query = query.where(Event.ends_at < func.now())
     if q and q.strip():
-        query = query.where(Event.name.ilike(f"%{_escape_like(q.strip())}%", escape="\\"))
+        query = query.where(Event.name.ilike(f"%{escape_like(q.strip())}%", escape="\\"))
 
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     items = db.scalars(
@@ -124,5 +126,63 @@ def delete_event(db: Session, event: Event) -> None:
 def set_image(db: Session, event: Event, kind: Literal["banner", "logo"], data: bytes) -> Event:
     # shortcut: the old image stays in storage; clean up orphans if storage cost ever matters.
     setattr(event, f"{kind}_url", save_image(data, kind, f"event-{kind}s"))
+    db.commit()
+    return event
+
+
+# ---- Lifecycle (section 7) ----
+
+Action = Literal["publish", "unpublish", "close-registrations", "reopen-registrations", "cancel"]
+
+# action -> statuses it is allowed from
+ALLOWED_FROM: dict[str, tuple[str, ...]] = {
+    "publish": ("draft", "unpublished"),
+    "unpublish": ("published",),
+    "close-registrations": ("published",),
+    "reopen-registrations": ("published",),
+    "cancel": ("published", "unpublished"),
+}
+
+
+def publish_problems(db: Session, event: Event, now: datetime) -> dict[str, str]:
+    """Everything that blocks publishing, keyed by field, so the UI can show a checklist."""
+    problems: dict[str, str] = {}
+    if not event.starts_at:
+        problems["starts_at"] = "Set when the event starts."
+    elif event.starts_at <= now:
+        problems["starts_at"] = "The event start is in the past."
+    if not event.ends_at:
+        problems["ends_at"] = "Set when the event ends."
+    if event.mode == "offline" and not event.venue:
+        problems["venue"] = "Add a venue for an in-person event."
+    if event.mode == "online" and not event.online_link:
+        problems["online_link"] = "Add the join link for an online event."
+    if event.reg_end_at and event.ends_at and event.reg_end_at > event.ends_at:
+        problems["reg_end_at"] = "Registration must close before the event ends."
+    if not db.scalar(select(TicketCategory.id).where(TicketCategory.event_id == event.id).limit(1)):
+        problems["tickets"] = "Add at least one ticket category."
+    return problems
+
+
+def change_status(db: Session, event: Event, action: Action) -> Event:
+    # Same lock as tickets and registrations: no ticket can be deleted mid-check, and a
+    # registration in flight finishes before the status changes.
+    lock_event(db, event)
+    if event.status not in ALLOWED_FROM[action]:
+        raise Conflict(f"Can't {action.replace('-', ' ')} an event that is {event.status}.", code="INVALID_TRANSITION")
+
+    if action == "publish":
+        now = datetime.now(UTC)
+        problems = publish_problems(db, event, now)
+        if problems:
+            raise ValidationFailed("Fix these before publishing.", code="PUBLISH_CHECKS_FAILED", fields=problems)
+        event.status = "published"
+        event.published_at = event.published_at or now
+    elif action == "unpublish":
+        event.status = "unpublished"
+    elif action == "cancel":
+        event.status = "cancelled"
+    else:
+        event.registrations_closed = action == "close-registrations"
     db.commit()
     return event

@@ -5,6 +5,8 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SignupPage } from '@/features/auth/SignupPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
+import { EventsListPage } from '@/features/events/EventsListPage'
+import { EventWizardPage } from '@/features/events/wizard/EventWizardPage'
 import { NotFoundPage } from '@/components/common/NotFoundPage'
 
 export const router = createBrowserRouter([
@@ -25,6 +27,9 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <Navigate to="dashboard" replace /> },
           { path: 'dashboard', element: <DashboardPage /> },
+          { path: 'events', element: <EventsListPage /> },
+          { path: 'events/new', element: <EventWizardPage /> },
+          { path: 'events/:id/setup', element: <EventWizardPage /> },
         ],
       },
     ],

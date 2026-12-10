@@ -1,4 +1,5 @@
 import { PlusIcon } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 import { useAuth } from '@/auth/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -15,8 +16,7 @@ export function DashboardPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Welcome, {org?.name}</h1>
           <p className="text-muted-foreground">Here's what's happening with your events.</p>
         </div>
-        {/* Wired to the event wizard in block 2. */}
-        <Button disabled>
+        <Button nativeButton={false} render={<Link to="/app/events/new" />}>
           <PlusIcon />
           Create event
         </Button>

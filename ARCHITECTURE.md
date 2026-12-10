@@ -59,7 +59,7 @@ Assumption (goes in README): participants register as guests. Uniqueness is enfo
 | File storage | Cloudinary behind an interface (local-disk impl for dev) | Deployed hosts have ephemeral disks |
 | Tests | pytest + FastAPI TestClient + a real Postgres | Concurrency test needs real locking |
 | Local dev | Docker Compose (Postgres only) | One-command DB setup; API and web run natively |
-| Deploy | Vercel (web), Render/Railway (API), Neon/Supabase (Postgres) | Free tiers |
+| Deploy | Cloudflare Pages (web), Render/Railway (API), Neon/Supabase (Postgres) | Free tiers. Pages chosen over Vercel because I already know it; for a static SPA they are equivalent |
 
 **Why Postgres and not Mongo:** the domain is relational (org → event → tickets → registrations), capacity needs transactions and row locks, and JSONB covers the flexible parts (page sections, form schema, answers).
 
@@ -75,7 +75,7 @@ flowchart LR
     V[Visitor browser]
     O[Organizer browser]
   end
-  subgraph Vercel
+  subgraph Cloudflare Pages
     FE[React SPA]
   end
   subgraph Render
@@ -173,7 +173,6 @@ event-platform/
 │       ├── test_form_validation.py, test_duplicates.py, test_publish_checks.py
 └── frontend/
     ├── .env.example
-    ├── vercel.json               # SPA rewrite to index.html (else /event/:slug 404s on refresh)
     └── src/
         ├── main.tsx, App.tsx, routes.tsx
         ├── api/                  # axios client, typed endpoint functions
@@ -437,11 +436,11 @@ The public page shows `effective_remaining` per category and a reason code when 
 | CSV injection | On export, prefix cells starting with `= + - @` with `'` |
 | File uploads | Allow jpeg/png/webp, max 2 MB, content-type and magic-byte check, random filenames, uploaded to Cloudinary |
 | Rate limiting | Login: 10/min/IP. Public register: 10/min/IP. In-memory limiter (slowapi) is enough for one instance. **Behind Render's proxy**, run uvicorn with `--proxy-headers --forwarded-allow-ips='*'` so the client IP comes from `X-Forwarded-For`; otherwise every request shares the proxy's IP and one limit locks out all users |
-| CORS | Allow only the configured frontend origin(s) |
+| CORS | Allow only the configured frontend origin(s): `http://localhost:5173` locally, `https://<project>.pages.dev` in production. Pages preview deployments (`<hash>.<project>.pages.dev`) are intentionally not allowed; demo from the production URL |
 | Secrets | Only in `.env` (git-ignored). `.env.example` has placeholders. A startup check fails if `JWT_SECRET` is default/short in production |
 | Enumeration | Login returns a generic "Invalid credentials". Signup does reveal duplicate email (accepted for UX) |
 | Confirmation page | Reached by `reg_code` (random 10 chars from base32, ~50 bits). Returns only name, event, category, code. No email or answers |
-| Headers | Cut for this deadline. Vercel serves the SPA; add `X-Content-Type-Options`/`Referrer-Policy` middleware later if time allows |
+| Headers | Cut for this deadline. Cloudflare Pages serves the SPA; add `X-Content-Type-Options`/`Referrer-Policy` middleware later if time allows |
 
 ---
 
@@ -757,11 +756,13 @@ VITE_API_BASE_URL=http://localhost:8000/api/v1
 |---|---|---|
 | DB | Docker Postgres | Neon / Supabase |
 | API | `uvicorn --reload` | Render / Railway, `alembic upgrade head` on release, start with `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'` |
-| Web | `vite dev` | Vercel (SPA rewrite to `index.html`) |
+| Web | `vite dev` | Cloudflare Pages: build `npm run build`, output `dist`. No SPA config file: with no `404.html` in the build, Pages serves `index.html` for unknown routes, so `/event/:slug` works on refresh. Do **not** add a `/* /index.html 200` `_redirects` rule (Pages can flag it as a loop) |
 | Files | local disk | Cloudinary |
 | Email | console log | SMTP (Gmail app password / Brevo) |
 
 - Migrations run via Alembic only. No `create_all` in production.
+- Frontend env vars (`VITE_API_BASE_URL`, plus `NODE_VERSION` if the Pages default is old) are set in the Pages project settings. Vite inlines them at **build time**, so changing one requires a redeploy.
+- Backend `FRONTEND_ORIGINS` in production = `https://<project>.pages.dev`.
 - A `seed.py` script creates a demo org with a sample event, tickets, page, and form, so reviewers and the demo video have data. Test credentials go in the README.
 - Deployment host spin-down note: free tiers sleep, so the first request may be slow (mention in README).
 
@@ -773,7 +774,7 @@ Re-planned Thu 10 Dec: the original Wed-night block slipped, so about 1.5 days r
 
 | Block | Deliverable |
 |---|---|
-| **Thu block 1** | Repo, Compose Postgres, all models + one migration (incl. `is_taken_down`), auth (signup with logo, login, `get_current_org`), `get_owned_event`, protected frontend shell. **Deploy the skeleton** (Render + Neon + Vercel) and confirm CORS, env vars and proxy headers work |
+| **Thu block 1** | Repo, Compose Postgres, all models + one migration (incl. `is_taken_down`), auth (signup with logo, login, `get_current_org`), `get_owned_event`, protected frontend shell. **Deploy the skeleton** (Render + Neon + Cloudflare Pages) and confirm CORS, env vars and proxy headers work |
 | **Thu block 2** | Events CRUD, slug service, uploads, 4-step wizard (draft created at step 1), ticket CRUD |
 | **Thu night** | Form schema API + validator + builder UI; page config API + builder UI + shared renderer + preview |
 | **Fri AM** | Public page, **registration transaction**, confirmation page + QR, SMTP email |
@@ -819,7 +820,8 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D26 | `starts_at` / `ends_at` timestamptz instead of date + start/end time | Supports multi-day events, enables `ends_at > starts_at` CHECK, makes upcoming/past one comparison. UI still shows separate date and time pickers |
 | D27 | Text + CHECK for `status`/`mode`, not Postgres `ENUM`; `UNIQUE(event_id, name)` on categories | Simpler migrations; no duplicate category names |
 | D28 | `get_owned_event` is a FastAPI dependency in `core/deps.py` | Tenant isolation is visible in every route signature |
-| D29 | Shared renderer in `components/event-page/`; `services/registration_state.py`; no `routers/uploads.py`; add `scripts/seed.py`, `vercel.json`; `requirements.txt` only | Each shared piece has exactly one home; upload routes live with the resource they belong to |
+| D29 | Shared renderer in `components/event-page/`; `services/registration_state.py`; no `routers/uploads.py`; add `scripts/seed.py`; `requirements.txt` only | Each shared piece has exactly one home; upload routes live with the resource they belong to |
+| D30 | Cloudflare Pages instead of Vercel for the frontend | Familiar platform, equivalent for a static SPA, SPA fallback needs no config file. Trade-off: Pages preview URLs are not in the CORS allowlist |
 
 ---
 

@@ -51,6 +51,7 @@ export function PublicEventPage() {
   }
   return (
     <main className="min-h-svh">
+      <title>{query.data.name}</title>
       <EventPageRenderer
         event={query.data}
         onRegister={(input) => mutation.mutate(input)}

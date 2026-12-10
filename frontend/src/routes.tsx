@@ -13,52 +13,59 @@ import { ParticipantsTab } from '@/features/participants/ParticipantsTab'
 import { FormBuilderTab } from '@/features/form-builder/FormBuilderTab'
 import { PageBuilderTab } from '@/features/page-builder/PageBuilderTab'
 import { EventWizardPage } from '@/features/events/wizard/EventWizardPage'
+import { CrashPage } from '@/components/common/CrashPage'
 import { NotFoundPage } from '@/components/common/NotFoundPage'
 import { ConfirmationPage } from '@/features/public-event/ConfirmationPage'
 import { PublicEventPage } from '@/features/public-event/PublicEventPage'
 
 export const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/app/dashboard" replace /> },
   {
-    element: <GuestRoute />,
+    // One crash screen for every route instead of a blank page.
+    errorElement: <CrashPage />,
     children: [
-      { path: '/login', element: <LoginPage /> },
-      { path: '/signup', element: <SignupPage /> },
-    ],
-  },
-  {
-    element: <ProtectedRoute />,
-    children: [
+      { path: '/', element: <Navigate to="/app/dashboard" replace /> },
       {
-        path: '/app',
-        element: <AppLayout />,
+        element: <GuestRoute />,
         children: [
-          { index: true, element: <Navigate to="dashboard" replace /> },
-          { path: 'dashboard', element: <DashboardPage /> },
-          { path: 'events', element: <EventsListPage /> },
-          { path: 'events/new', element: <EventWizardPage /> },
-          { path: 'events/:id/setup', element: <EventWizardPage /> },
-          {
-            path: 'events/:id',
-            element: <EventShell />,
-            children: [
-              { index: true, element: <OverviewTab /> },
-              { path: 'details', element: <DetailsTab /> },
-              { path: 'page', element: <PageBuilderTab /> },
-              { path: 'form', element: <FormBuilderTab /> },
-              { path: 'tickets', element: <TicketsTab /> },
-              { path: 'participants', element: <ParticipantsTab /> },
-              { path: 'settings', element: <SettingsTab /> },
-            ],
-          },
+          { path: '/login', element: <LoginPage /> },
+          { path: '/signup', element: <SignupPage /> },
         ],
       },
-      // Full-page preview without the app chrome, so it looks like the public page.
-      { path: '/app/events/:id/preview', element: <EventPreviewPage /> },
+      {
+        element: <ProtectedRoute />,
+        children: [
+          {
+            path: '/app',
+            element: <AppLayout />,
+            children: [
+              { index: true, element: <Navigate to="dashboard" replace /> },
+              { path: 'dashboard', element: <DashboardPage /> },
+              { path: 'events', element: <EventsListPage /> },
+              { path: 'events/new', element: <EventWizardPage /> },
+              { path: 'events/:id/setup', element: <EventWizardPage /> },
+              {
+                path: 'events/:id',
+                element: <EventShell />,
+                children: [
+                  { index: true, element: <OverviewTab /> },
+                  { path: 'details', element: <DetailsTab /> },
+                  { path: 'page', element: <PageBuilderTab /> },
+                  { path: 'form', element: <FormBuilderTab /> },
+                  { path: 'tickets', element: <TicketsTab /> },
+                  { path: 'participants', element: <ParticipantsTab /> },
+                  { path: 'settings', element: <SettingsTab /> },
+                ],
+              },
+            ],
+          },
+          // Full-page preview without the app chrome, so it looks like the public page.
+          { path: '/app/events/:id/preview', element: <EventPreviewPage /> },
+        ],
+      },
+      // Public: no account needed.
+      { path: '/event/:slug', element: <PublicEventPage /> },
+      { path: '/registration/:code', element: <ConfirmationPage /> },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
-  // Public: no account needed.
-  { path: '/event/:slug', element: <PublicEventPage /> },
-  { path: '/registration/:code', element: <ConfirmationPage /> },
-  { path: '*', element: <NotFoundPage /> },
 ])

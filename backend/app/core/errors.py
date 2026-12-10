@@ -12,6 +12,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.config import get_settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -83,7 +85,14 @@ async def _http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
 
 async def _unhandled_error(request: Request, exc: Exception) -> JSONResponse:
     logger.exception("Unhandled error on %s %s", request.method, request.url.path)
-    return error_response(500, "INTERNAL_ERROR", "Something went wrong. Please try again.")
+    response = error_response(500, "INTERNAL_ERROR", "Something went wrong. Please try again.")
+    # Starlette runs this handler outside CORSMiddleware. Without the header the browser hides
+    # the 500 and the app shows "Cannot reach the server" instead of the real error.
+    origin = request.headers.get("origin")
+    if origin in get_settings().cors_origins:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Vary"] = "Origin"
+    return response
 
 
 def register_error_handlers(app: FastAPI) -> None:

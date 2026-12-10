@@ -1,5 +1,15 @@
 import { api } from '@/api/client'
-import type { EventInput, EventStatus, OrgEvent, Page, TicketCategory, TicketInput } from '@/types/api'
+import type {
+  EventInput,
+  EventStatus,
+  FormSchema,
+  OrgEvent,
+  Page,
+  PageConfig,
+  PublicEvent,
+  TicketCategory,
+  TicketInput,
+} from '@/types/api'
 
 export interface EventListParams {
   status?: EventStatus
@@ -59,4 +69,40 @@ export async function updateTicket(eventId: string, ticketId: string, input: Tic
 
 export async function deleteTicket(eventId: string, ticketId: string): Promise<void> {
   await api.delete(`/events/${eventId}/tickets/${ticketId}`)
+}
+
+export const formKey = (eventId: string) => ['events', eventId, 'form']
+export const pageKey = (eventId: string) => ['events', eventId, 'page']
+export const previewKey = (eventId: string) => ['events', eventId, 'preview']
+
+export async function getForm(eventId: string): Promise<FormSchema> {
+  const { data } = await api.get<FormSchema>(`/events/${eventId}/form`)
+  return data
+}
+
+export async function saveForm(eventId: string, form: FormSchema): Promise<FormSchema> {
+  const { data } = await api.put<FormSchema>(`/events/${eventId}/form`, form)
+  return data
+}
+
+export async function getPage(eventId: string): Promise<PageConfig> {
+  const { data } = await api.get<PageConfig>(`/events/${eventId}/page`)
+  return data
+}
+
+export async function savePage(eventId: string, page: PageConfig): Promise<PageConfig> {
+  const { data } = await api.put<PageConfig>(`/events/${eventId}/page`, page)
+  return data
+}
+
+export async function uploadPageImage(eventId: string, file: File): Promise<string> {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await api.post<{ url: string }>(`/events/${eventId}/page/images`, form)
+  return data.url
+}
+
+export async function getPreview(eventId: string): Promise<PublicEvent> {
+  const { data } = await api.get<PublicEvent>(`/events/${eventId}/preview`)
+  return data
 }

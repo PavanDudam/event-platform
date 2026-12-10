@@ -152,7 +152,7 @@ event-platform/
 │   │   │   └── session.py
 │   │   ├── models/               # organization, event, ticket_category, registration, admin.
 │   │   │                         # __init__.py imports EVERY model (Alembic autogenerate needs it)
-│   │   ├── schemas/              # pydantic: request/response, page_config, form_schema; common.py (Page[T], strip_or_none)
+│   │   ├── schemas/              # pydantic: request/response, page_config, form_schema, public (visitor payload); common.py (Page[T], strip_or_none)
 │   │   ├── routers/
 │   │   │   ├── auth.py, dashboard.py, events.py (incl. banner/logo upload), tickets.py,
 │   │   │   ├── form.py, page.py (incl. page images), participants.py,
@@ -165,6 +165,8 @@ event-platform/
 │   │   │   ├── registration_state.py  # THE "is registration open?" function (section 7)
 │   │   │   ├── registration_service.py# THE transaction (sections 10, 11)
 │   │   │   ├── form_validation.py     # dynamic validator from form schema
+│   │   │   ├── form_service.py        # form replace (type frozen once registrations exist)
+│   │   │   ├── page_service.py        # page replace, page images, public_view() payload
 │   │   │   ├── stats_service.py
 │   │   │   ├── export_service.py      # CSV streaming
 │   │   │   ├── email_service.py       # interface + SMTP/console impls
@@ -193,7 +195,7 @@ event-platform/
         │   ├── tickets/
         │   ├── participants/
         │   └── public-event/     # PublicEventPage, RegistrationForm, Confirmation
-        ├── lib/                  # zod schema builder, formatters
+        ├── lib/                  # zod schema builder (formSchema.ts), datetime, validation
         └── types/
 ```
 
@@ -833,6 +835,13 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D35 | Ticket PATCH/DELETE lock the event row (`FOR UPDATE`) before counting registrations | Same lock as the registration transaction, so quantity can't drop below a count that is being raised concurrently |
 | D36 | Native `<select>` (shadcn `native-select`) for status, timezone and similar pickers | ~400 timezones; native select is accessible, mobile-friendly and needs no extra component |
 | D37 | Ticket category names are unique per event ignoring case ("VIP" = "vip"), checked in the service under the event row lock | Visitors can't tell near-duplicates apart. Lock makes the check race-free, so no functional index migration is needed; `UNIQUE(event_id, name)` stays as the exact-match backstop |
+| D38 | Public payload (`schemas/public.py`) leaves out `online_link`, org id and internal flags | The meeting link goes to registrants (confirmation email, block 4), not to anyone with the URL |
+| D39 | Event shell `/app/events/:id` (Overview, Details, Page, Form, Tickets) built in block 3; event cards open it, the wizard stays for first-time setup | The builders need a home; Participants and Settings tabs join in block 5 |
+| D40 | Page builder editors are generated from a declarative `sectionRegistry` (field lists) by one `SectionEditor`, instead of one editor component per section | Seven section types with ~one generic editor; adding a type is still one registry entry + one renderer |
+| D41 | `EventPageRenderer` uses container queries (`@container`, `@4xl:`) instead of viewport breakpoints | The same component lays out correctly both full-page and inside the builder's preview pane |
+| D42 | New form fields get their `key` from the label on first save, then it never changes | Readable keys (`year_of_study`) without asking organizers to type identifiers |
+| D43 | Page fonts load from the Google Fonts CDN (allowlist only) | One line; self-hosting with `@fontsource` is the upgrade if third-party requests matter |
+| D44 | Page image URLs must be https, except our own local-dev upload URLs (`PUBLIC_API_URL/uploads/…`) | Local disk storage serves over http in development; production (Cloudinary) is https anyway |
 
 ---
 

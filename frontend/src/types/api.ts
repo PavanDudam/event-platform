@@ -83,3 +83,75 @@ export interface Page<T> {
   page: number
   page_size: number
 }
+
+// ---- Registration form (events.form_schema) ----
+export type FieldType = 'text' | 'textarea' | 'email' | 'phone' | 'number' | 'dropdown' | 'radio' | 'checkbox' | 'date'
+
+export interface FormFieldDef {
+  key: string
+  type: FieldType
+  label: string
+  required: boolean
+  locked?: boolean
+  placeholder?: string | null
+  options?: string[] | null
+  validation?: { min_length?: number | null; max_length?: number | null; min?: number | null; max?: number | null } | null
+}
+
+export interface FormSchema {
+  version: 1
+  fields: FormFieldDef[]
+}
+
+// ---- Landing page (events.page_config) ----
+export interface ScheduleItem { time: string; title: string; description: string }
+export interface Speaker { name: string; role: string; bio: string; image_url: string | null }
+export interface Sponsor { name: string; logo_url: string | null; link: string | null }
+export interface FaqItem { q: string; a: string }
+
+interface SectionBase { id: string; visible: boolean; heading: string }
+export type Section =
+  | (SectionBase & { type: 'about'; body: string })
+  | (SectionBase & { type: 'schedule'; items: ScheduleItem[] })
+  | (SectionBase & { type: 'speakers'; items: Speaker[] })
+  | (SectionBase & { type: 'sponsors'; items: Sponsor[] })
+  | (SectionBase & { type: 'venue'; body: string; map_link: string | null })
+  | (SectionBase & { type: 'faq'; items: FaqItem[] })
+  | (SectionBase & { type: 'contact'; email: string | null; phone: string | null })
+export type SectionType = Section['type']
+
+export interface PageConfig {
+  version: 1
+  template: 'classic'
+  theme: { primary_color: string; font: string; background: string }
+  hero: { heading: string; subheading: string }
+  highlights: string[]
+  sections: Section[]
+}
+
+// ---- Public page payload (GET /events/:id/preview now, /public/events/:slug in block 4) ----
+export type ClosedReason = 'cancelled' | 'not_published' | 'closed_by_organizer' | 'not_started' | 'ended' | 'sold_out'
+
+export interface PublicEvent {
+  slug: string
+  name: string
+  description: string | null
+  category: string | null
+  starts_at: string | null
+  ends_at: string | null
+  timezone: string
+  mode: EventMode
+  venue: string | null
+  organizer_name: string | null
+  contact_email: string | null
+  contact_phone: string | null
+  banner_url: string | null
+  logo_url: string | null
+  status: EventStatus
+  reg_start_at: string | null
+  reg_end_at: string | null
+  page_config: PageConfig
+  form_schema: FormSchema
+  categories: { id: string; name: string; description: string | null; remaining: number }[]
+  registration_state: { open: boolean; reason: ClosedReason | null }
+}

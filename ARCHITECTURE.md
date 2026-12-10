@@ -167,8 +167,8 @@ event-platform/
 │   │   │   ├── form_validation.py     # dynamic validator from form schema
 │   │   │   ├── form_service.py        # form replace (type frozen once registrations exist)
 │   │   │   ├── page_service.py        # page replace, page images, public_view() payload
-│   │   │   ├── stats_service.py
-│   │   │   ├── export_service.py      # CSV streaming
+│   │   │   ├── stats_service.py       # event stats, org dashboard
+│   │   │   ├── participant_service.py # list, search, detail, CSV export
 │   │   │   ├── email_service.py       # interface + Brevo API/console impls
 │   │   │   └── storage_service.py     # interface + Cloudinary/local impl
 │   │   └── templates/email/confirmation.html
@@ -845,6 +845,10 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D47 | Confirmation payload also carries event time, timezone, mode and venue (still no email, answers or `online_link`) | The page is useful on its own; nothing sensitive is added |
 | D48 | Confirmation email HTML is built inline in `email_service.py` (values escaped) instead of `templates/email/confirmation.html` | One short email doesn't need a template engine. Move to a Jinja template if more emails are added |
 | D49 | QR code encodes the confirmation URL, rendered client-side with `qrcode.react` | Scanning opens the confirmation; no server image generation. There is no check-in feature to encode anything else for |
+| D50 | Lifecycle is one `event_service.change_status()` with an allowed-from table, exposed as five explicit POST routes (no `/{event_id}/{action}` param) | A path param would shadow `/tickets`, `/banner` and `/logo` and return 422 for them. Publish takes the event-row lock, so a ticket can't be deleted mid-check |
+| D51 | Publish pre-check failures are a 422 `PUBLISH_CHECKS_FAILED` with one message per problem in `fields`; a disallowed move is 409 `INVALID_TRANSITION` | The Settings tab shows the list as a checklist; drafts can't be cancelled (delete them instead) |
+| D52 | Participants list, detail and CSV live in `participant_service.py` (no separate `export_service.py`); one filter function feeds both list and export | The export always matches what's on screen. Date filters are whole days in the event's timezone |
+| D53 | CSV export runs the query before the response starts, then streams the encoded rows (UTF-8 with BOM for Excel) | The DB session closes before a lazy generator would run. Rows sit in memory: fine at this scale, page with `yield_per` if needed |
 
 ---
 

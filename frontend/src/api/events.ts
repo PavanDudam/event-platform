@@ -1,6 +1,12 @@
 import { api } from '@/api/client'
 import type {
+  DashboardSummary,
   EventInput,
+  EventStats,
+  LifecycleAction,
+  Participant,
+  ParticipantDetail,
+  ParticipantFilters,
   EventStatus,
   FormSchema,
   OrgEvent,
@@ -104,5 +110,47 @@ export async function uploadPageImage(eventId: string, file: File): Promise<stri
 
 export async function getPreview(eventId: string): Promise<PublicEvent> {
   const { data } = await api.get<PublicEvent>(`/events/${eventId}/preview`)
+  return data
+}
+
+export async function changeEventStatus(id: string, action: LifecycleAction): Promise<OrgEvent> {
+  const { data } = await api.post<OrgEvent>(`/events/${id}/${action}`)
+  return data
+}
+
+export const statsKey = (eventId: string) => ['events', eventId, 'stats']
+export const participantsKey = (eventId: string) => ['events', eventId, 'participants']
+
+export async function getEventStats(eventId: string): Promise<EventStats> {
+  const { data } = await api.get<EventStats>(`/events/${eventId}/stats`)
+  return data
+}
+
+export async function listParticipants(
+  eventId: string,
+  params: ParticipantFilters & { page: number; page_size: number },
+): Promise<Page<Participant>> {
+  const { data } = await api.get<Page<Participant>>(`/events/${eventId}/registrations`, { params })
+  return data
+}
+
+export async function getParticipant(eventId: string, registrationId: string): Promise<ParticipantDetail> {
+  const { data } = await api.get<ParticipantDetail>(`/events/${eventId}/registrations/${registrationId}`)
+  return data
+}
+
+/** Downloads through axios (a plain link can't send the auth header), then saves the blob. */
+export async function exportParticipants(eventId: string, slug: string, params: ParticipantFilters): Promise<void> {
+  const { data } = await api.get<Blob>(`/events/${eventId}/registrations/export`, { params, responseType: 'blob' })
+  const url = URL.createObjectURL(data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${slug}-participants.csv`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+export async function getDashboardSummary(): Promise<DashboardSummary> {
+  const { data } = await api.get<DashboardSummary>('/dashboard/summary')
   return data
 }

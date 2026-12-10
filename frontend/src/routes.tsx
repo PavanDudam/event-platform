@@ -8,6 +8,8 @@ import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { DetailsTab, EventShell, OverviewTab, TicketsTab } from '@/features/events/EventShell'
 import { EventPreviewPage } from '@/features/events/EventPreviewPage'
 import { EventsListPage } from '@/features/events/EventsListPage'
+import { SettingsTab } from '@/features/events/SettingsTab'
+import { ParticipantsTab } from '@/features/participants/ParticipantsTab'
 import { FormBuilderTab } from '@/features/form-builder/FormBuilderTab'
 import { PageBuilderTab } from '@/features/page-builder/PageBuilderTab'
 import { EventWizardPage } from '@/features/events/wizard/EventWizardPage'
@@ -45,6 +47,8 @@ export const router = createBrowserRouter([
               { path: 'page', element: <PageBuilderTab /> },
               { path: 'form', element: <FormBuilderTab /> },
               { path: 'tickets', element: <TicketsTab /> },
+              { path: 'participants', element: <ParticipantsTab /> },
+              { path: 'settings', element: <SettingsTab /> },
             ],
           },
         ],

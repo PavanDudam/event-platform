@@ -25,7 +25,7 @@ def _out(ticket: TicketCategory, registered: int) -> TicketOut:
     return TicketOut.model_validate(ticket).model_copy(update={"registered": registered})
 
 
-def _lock_event(db: Session, event: Event) -> None:
+def lock_event(db: Session, event: Event) -> None:
     db.execute(select(Event.id).where(Event.id == event.id).with_for_update())
 
 
@@ -76,7 +76,7 @@ def _get_ticket(db: Session, event: Event, ticket_id: uuid.UUID) -> TicketCatego
 
 
 def create_ticket(db: Session, event: Event, data: TicketCreate) -> TicketOut:
-    _lock_event(db, event)
+    lock_event(db, event)
     _check_name_free(db, event, data.name)
     sort_order = data.sort_order
     if sort_order is None:
@@ -96,7 +96,7 @@ def update_ticket(db: Session, event: Event, ticket_id: uuid.UUID, data: TicketU
     if nulls:
         raise ValidationFailed("Some fields are invalid.", fields=nulls)
 
-    _lock_event(db, event)
+    lock_event(db, event)
     ticket = _get_ticket(db, event, ticket_id)
     if "name" in values:
         _check_name_free(db, event, values["name"], exclude_id=ticket.id)
@@ -111,7 +111,7 @@ def update_ticket(db: Session, event: Event, ticket_id: uuid.UUID, data: TicketU
 
 
 def delete_ticket(db: Session, event: Event, ticket_id: uuid.UUID) -> None:
-    _lock_event(db, event)
+    lock_event(db, event)
     ticket = _get_ticket(db, event, ticket_id)
     if registered_counts(db, event.id).get(ticket.id, 0):
         raise Conflict("This category has registrations and can't be deleted.", code="TICKET_HAS_REGISTRATIONS")

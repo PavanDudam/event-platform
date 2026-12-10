@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeftIcon, EyeIcon } from 'lucide-react'
+import { ArrowLeftIcon, CopyIcon, EyeIcon } from 'lucide-react'
 import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
-import { getEvent } from '@/api/events'
+import { getEvent, getEventStats, statsKey } from '@/api/events'
 import { ErrorBanner } from '@/components/common/States'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,13 +17,14 @@ import { DetailsStep } from './wizard/DetailsStep'
 import { MediaStep } from './wizard/MediaStep'
 import { ReviewStep } from './wizard/ReviewStep'
 
-// Participants and Settings tabs arrive with block 5.
 const TABS = [
   { to: '', label: 'Overview', end: true },
   { to: 'details', label: 'Details' },
   { to: 'page', label: 'Page' },
   { to: 'form', label: 'Form' },
   { to: 'tickets', label: 'Tickets' },
+  { to: 'participants', label: 'Participants' },
+  { to: 'settings', label: 'Settings' },
 ]
 
 /** /app/events/:id — loads the event once; tabs read it with useEvent(). */
@@ -97,11 +98,83 @@ export function EventShell() {
 export function OverviewTab() {
   const event = useEvent()
   return (
-    <Card>
-      <CardContent>
-        <ReviewStep event={event} />
-      </CardContent>
-    </Card>
+    <div className="grid gap-6">
+      {event.status === 'published' && <PublicLink slug={event.slug} />}
+      <EventStatsPanel eventId={event.id} />
+      <Card>
+        <CardContent>
+          <ReviewStep event={event} />
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function PublicLink({ slug }: { slug: string }) {
+  const url = `${window.location.origin}/event/${slug}`
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/50 px-4 py-3 text-sm">
+      <span className="text-muted-foreground">Public page:</span>
+      <a href={url} target="_blank" rel="noopener" className="min-w-0 truncate font-medium underline-offset-4 hover:underline">
+        {url}
+      </a>
+      <Button
+        size="sm"
+        variant="outline"
+        className="ml-auto"
+        onClick={() => navigator.clipboard.writeText(url).then(() => toast.success('Link copied.'), () => toast.error('Could not copy.'))}
+      >
+        <CopyIcon />
+        Copy link
+      </Button>
+    </div>
+  )
+}
+
+function EventStatsPanel({ eventId }: { eventId: string }) {
+  const query = useQuery({ queryKey: statsKey(eventId), queryFn: () => getEventStats(eventId) })
+  if (query.isPending) return <Skeleton className="h-32" role="status" aria-label="Loading stats" />
+  if (query.isError) return <ErrorBanner error={query.error} onRetry={() => query.refetch()} />
+  const s = query.data
+  return (
+    <div className="grid gap-4">
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          ['Registered', s.registered],
+          ['Capacity', s.capacity],
+          ['Remaining', s.remaining],
+        ].map(([label, value]) => (
+          <Card key={label} size="sm">
+            <CardContent>
+              <p className="text-sm text-muted-foreground">{label}</p>
+              <p className="text-2xl font-semibold tabular-nums">{value}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      {s.categories.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>By ticket</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            {s.categories.map((c) => (
+              <div key={c.id} className="grid gap-1 text-sm">
+                <div className="flex justify-between gap-2">
+                  <span className="font-medium">{c.name}</span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {c.registered} / {c.quantity} · {c.remaining} left
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`${c.name} filled`} aria-valuenow={c.registered} aria-valuemin={0} aria-valuemax={c.quantity}>
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (c.registered / c.quantity) * 100)}%` }} />
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+    </div>
   )
 }
 

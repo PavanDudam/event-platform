@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2Icon, CircleIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 import { listTickets, ticketsKey } from '@/api/events'
 import { formatEventTime } from '@/lib/datetime'
@@ -15,7 +16,7 @@ export function ReviewStep({ event }: { event: OrgEvent }) {
   const tz = event.timezone
   const [now] = useState(Date.now)
 
-  // What publishing (block 5) will require; shown now so the organizer can fix gaps early.
+  // Mirrors event_service.publish_problems (the server decides); shown early so the organizer can fix gaps.
   const checks = [
     { ok: !!(event.starts_at && event.ends_at), label: 'Start and end time set' },
     { ok: !event.starts_at || new Date(event.starts_at).getTime() > now, label: 'Starts in the future' },
@@ -60,23 +61,31 @@ export function ReviewStep({ event }: { event: OrgEvent }) {
         {event.description && <Row label="Description"><span className="whitespace-pre-line">{event.description}</span></Row>}
       </dl>
 
-      <section className="grid gap-2 rounded-lg border bg-background p-4">
-        <h3 className="font-medium">Ready to publish?</h3>
-        <ul className="grid gap-1.5 text-sm">
-          {checks.map((c) => (
-            <li key={c.label} className="flex items-center gap-2">
-              {c.ok ? (
-                <CheckCircle2Icon aria-hidden className="size-4 text-emerald-600" />
-              ) : (
-                <CircleIcon aria-hidden className="size-4 text-muted-foreground" />
-              )}
-              <span className={c.ok ? '' : 'text-muted-foreground'}>{c.label}</span>
-              <span className="sr-only">{c.ok ? '(done)' : '(missing)'}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="text-sm text-muted-foreground">Your event is saved as a draft. Nobody can see it until it's published.</p>
-      </section>
+      {(event.status === 'draft' || event.status === 'unpublished') && (
+        <section className="grid gap-2 rounded-lg border bg-background p-4">
+          <h3 className="font-medium">Ready to publish?</h3>
+          <ul className="grid gap-1.5 text-sm">
+            {checks.map((c) => (
+              <li key={c.label} className="flex items-center gap-2">
+                {c.ok ? (
+                  <CheckCircle2Icon aria-hidden className="size-4 text-emerald-600" />
+                ) : (
+                  <CircleIcon aria-hidden className="size-4 text-muted-foreground" />
+                )}
+                <span className={c.ok ? '' : 'text-muted-foreground'}>{c.label}</span>
+                <span className="sr-only">{c.ok ? '(done)' : '(missing)'}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-muted-foreground">
+            Nobody can see this event until it's published.{' '}
+            <Link to={`/app/events/${event.id}/settings`} className="font-medium text-foreground underline underline-offset-4">
+              Publish it from Settings
+            </Link>
+            .
+          </p>
+        </section>
+      )}
     </div>
   )
 }

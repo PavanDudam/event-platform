@@ -152,13 +152,14 @@ event-platform/
 │   │   │   └── session.py
 │   │   ├── models/               # organization, event, ticket_category, registration, admin.
 │   │   │                         # __init__.py imports EVERY model (Alembic autogenerate needs it)
-│   │   ├── schemas/              # pydantic: request/response, page_config, form_schema
+│   │   ├── schemas/              # pydantic: request/response, page_config, form_schema; common.py (Page[T], strip_or_none)
 │   │   ├── routers/
 │   │   │   ├── auth.py, dashboard.py, events.py (incl. banner/logo upload), tickets.py,
 │   │   │   ├── form.py, page.py (incl. page images), participants.py,
 │   │   │   ├── public.py, admin.py
 │   │   ├── services/
 │   │   │   ├── event_service.py       # create/update/publish rules, state machine
+│   │   │   ├── ticket_service.py      # ticket category CRUD (locks the event row for count-based rules)
 │   │   │   ├── auth_service.py        # signup (incl. logo), login
 │   │   │   ├── slug_service.py
 │   │   │   ├── registration_state.py  # THE "is registration open?" function (section 7)
@@ -177,7 +178,7 @@ event-platform/
     ├── .env.example
     └── src/
         ├── main.tsx, App.tsx, routes.tsx
-        ├── api/                  # axios client, typed endpoint functions
+        ├── api/                  # axios client, typed endpoint functions (auth.ts, events.ts incl. tickets)
         ├── auth/                 # AuthContext, routeGuards (ProtectedRoute, GuestRoute)
         ├── components/ui/        # shadcn primitives
         ├── components/common/    # Spinner, EmptyState, ErrorBanner, ConfirmDialog
@@ -826,6 +827,11 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D29 | Shared renderer in `components/event-page/`; `services/registration_state.py`; no `routers/uploads.py`; add `scripts/seed.py`; `requirements.txt` only | Each shared piece has exactly one home; upload routes live with the resource they belong to |
 | D30 | Cloudflare Pages instead of Vercel for the frontend | Familiar platform, equivalent for a static SPA, SPA fallback needs no config file. Trade-off: Pages preview URLs are not in the CORS allowlist |
 | D31 | Block 1 as built: React 19, Python 3.11+, PyJWT + direct `bcrypt` (no passlib), Compose Postgres on 5433, `auth_service.py`, model registry in `models/__init__.py` (importing models from `db/base.py` would be circular) | Matches the code; each is a version or wiring detail, not a design change |
+| D32 | Empty registration window means "opens on publish, closes when the event ends" | Organizers can skip the window in the wizard. Block 4's `registration_state` treats `reg_start_at IS NULL` as open from publish and `reg_end_at IS NULL` as `ends_at` |
+| D33 | Wizard has start date, start time, end date, end time (end date defaults to start date) | Supports multi-day events (D26) while still showing separate date and time pickers |
+| D34 | `tzdata` pinned in `requirements.txt`; event timezone validated with `zoneinfo` | Hosts without a system tz database would otherwise reject every timezone name |
+| D35 | Ticket PATCH/DELETE lock the event row (`FOR UPDATE`) before counting registrations | Same lock as the registration transaction, so quantity can't drop below a count that is being raised concurrently |
+| D36 | Native `<select>` (shadcn `native-select`) for status, timezone and similar pickers | ~400 timezones; native select is accessible, mobile-friendly and needs no extra component |
 
 ---
 

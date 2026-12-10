@@ -1,0 +1,65 @@
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, File, Query, Response, UploadFile, status
+
+from app.core.deps import CurrentOrg, DbSession, OwnedEvent
+from app.schemas.common import Page
+from app.schemas.event import EventCreate, EventOut, EventStatus, EventUpdate
+from app.services import event_service
+from app.services.storage_service import MAX_IMAGE_BYTES
+
+router = APIRouter(prefix="/events", tags=["events"])
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_event(db: DbSession, org: CurrentOrg, body: EventCreate) -> EventOut:
+    return EventOut.model_validate(event_service.create_event(db, org, body))
+
+
+@router.get("")
+def list_events(
+    db: DbSession,
+    org: CurrentOrg,
+    status: EventStatus | None = None,
+    when: Literal["upcoming", "past"] | None = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> Page[EventOut]:
+    items, total = event_service.list_events(
+        db, org, status=status, when=when, q=q, page=page, page_size=page_size
+    )
+    return Page[EventOut](
+        items=[EventOut.model_validate(e) for e in items], total=total, page=page, page_size=page_size
+    )
+
+
+@router.get("/{event_id}")
+def get_event(event: OwnedEvent) -> EventOut:
+    return EventOut.model_validate(event)
+
+
+@router.patch("/{event_id}")
+def update_event(db: DbSession, event: OwnedEvent, body: EventUpdate) -> EventOut:
+    return EventOut.model_validate(event_service.update_event(db, event, body))
+
+
+@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_event(db: DbSession, event: OwnedEvent) -> Response:
+    event_service.delete_event(db, event)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _read_upload(file: UploadFile) -> bytes:
+    # Read one byte past the limit: enough to reject oversize files without loading them whole.
+    return file.file.read(MAX_IMAGE_BYTES + 1)
+
+
+@router.post("/{event_id}/banner")
+def upload_banner(db: DbSession, event: OwnedEvent, file: Annotated[UploadFile, File()]) -> EventOut:
+    return EventOut.model_validate(event_service.set_image(db, event, "banner", _read_upload(file)))
+
+
+@router.post("/{event_id}/logo")
+def upload_logo(db: DbSession, event: OwnedEvent, file: Annotated[UploadFile, File()]) -> EventOut:
+    return EventOut.model_validate(event_service.set_image(db, event, "logo", _read_upload(file)))

@@ -5,7 +5,10 @@ import { useAuth } from '@/auth/AuthContext'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-const NAV = [{ to: '/app/dashboard', label: 'Dashboard' }]
+const NAV = [
+  { to: '/app/dashboard', label: 'Dashboard' },
+  { to: '/app/events', label: 'Events' },
+]
 
 export function AppLayout() {
   const { org, signOut } = useAuth()

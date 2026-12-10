@@ -10,8 +10,8 @@ bcrypt==5.1.0
 python-multipart==0.0.34
 slowapi==0.1.10
 cloudinary==1.47.0
+httpx==0.29.0  # Brevo email API
 tzdata==2026.6  # zoneinfo data, so timezone names work on hosts without a system tz database
 
 # tests
 pytest==9.2.0
-httpx==0.29.0

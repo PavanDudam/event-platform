@@ -5,6 +5,7 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://events:events@localhost:5433/events_test"
 )
 os.environ["UPLOAD_DIR"] = "uploads-test"
+os.environ["EMAIL_BACKEND"] = "console"  # never send real mail from tests, whatever .env says
 
 import pytest
 from fastapi.testclient import TestClient

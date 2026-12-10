@@ -24,12 +24,10 @@ class Settings(BaseSettings):
     cloudinary_url: str = ""
     upload_dir: str = "uploads"
 
-    email_backend: str = "console"  # console | smtp
-    smtp_host: str = "smtp.gmail.com"
-    smtp_port: int = 587
-    smtp_user: str = ""
-    smtp_password: str = ""
-    email_from: str = "events@example.com"
+    email_backend: str = "console"  # console | brevo
+    brevo_api_key: str = ""
+    email_from: str = "events@example.com"  # must be a sender verified in Brevo
+    email_from_name: str = "Eventful"
 
     @property
     def is_production(self) -> bool:

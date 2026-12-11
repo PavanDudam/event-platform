@@ -17,7 +17,10 @@ export function AppLayout() {
     <div className="min-h-svh bg-muted/40">
       <header className="sticky top-0 z-10 border-b bg-background">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
-          <span className="font-semibold tracking-tight">Eventful</span>
+          <span className="flex items-center gap-2 font-semibold tracking-tight">
+            <img src="/favicon.svg" alt="" className="size-6" />
+            Eventful
+          </span>
           <nav className="flex gap-1" aria-label="Main">
             {NAV.map((item) => (
               <NavLink

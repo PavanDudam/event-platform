@@ -4,9 +4,9 @@ Organizations sign up, create events, build a public landing page and a registra
 
 | | |
 |---|---|
-| **Live app** | `<LIVE_WEB_URL>` |
-| **API docs** | `<LIVE_API_URL>/docs` |
-| **Demo video** | `<VIDEO_URL>` |
+| **Live app** | https://event-platform-cdn.pages.dev |
+| **API docs** | https://event-platform-api-1kdz.onrender.com/docs |
+| **Demo video** | https://www.loom.com/share/a8c7652f5dbd4775a09d570a5904b93d |
 | **Test organization** | `demo@example.com` / `demo12345` |
 | **Admin account** | Not built (admin panel is a skipped bonus) |
 

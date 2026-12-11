@@ -62,7 +62,8 @@ export function ConfirmationPage() {
         </dl>
 
         <p className="text-center text-xs text-muted-foreground">
-          A confirmation email is on its way. Keep this page or the QR code handy for the event.
+          A confirmation email is on its way. If you don't see it in a few minutes, check your spam or junk folder.
+          Keep this page or the QR code handy for the event.
         </p>
         {/* The browser's print dialog saves the ticket as a PDF; no PDF library needed. */}
         <Button variant="outline" className="print:hidden" onClick={() => window.print()}>

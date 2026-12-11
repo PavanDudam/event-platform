@@ -31,7 +31,7 @@ export function ReviewStep({ event }: { event: OrgEvent }) {
       <div className="flex flex-wrap items-center gap-3">
         {event.logo_url && <img src={event.logo_url} alt="" className="size-12 rounded-lg object-cover" />}
         <h2 className="text-lg font-semibold">{event.name}</h2>
-        <EventStatusBadge status={event.status} />
+        <EventStatusBadge status={event.status} endsAt={event.ends_at} />
       </div>
 
       <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">

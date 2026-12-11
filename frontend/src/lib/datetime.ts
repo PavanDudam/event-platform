@@ -55,3 +55,12 @@ export function formatEventTime(iso: string, timeZone: string): string {
 export function timezoneOptions(): string[] {
   return Intl.supportedValuesOf('timeZone')
 }
+
+export function isPast(iso: string | null): boolean {
+  return !!iso && new Date(iso) < new Date()
+}
+
+/** Display-only "Ended": the stored status stays `published` after the event ends (D59). */
+export function isEnded(event: { status: string; ends_at: string | null }): boolean {
+  return event.status === 'published' && isPast(event.ends_at)
+}

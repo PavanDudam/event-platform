@@ -8,6 +8,10 @@ import { EmptyState, ErrorBanner } from '@/components/common/States'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { EventStatusBadge } from '@/features/events/EventStatusBadge'
+import { formatEventTime } from '@/lib/datetime'
+import { cn } from '@/lib/utils'
+import type { EventBrief } from '@/types/api'
 
 export function DashboardPage() {
   const { org } = useAuth()
@@ -45,9 +49,9 @@ export function DashboardPage() {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {[
               ['Total events', s!.total_events, '/app/events'],
-              ['Active', s!.active_events, '/app/events?status=published&when=upcoming'],
-              ['Upcoming', s!.upcoming_events, '/app/events?when=upcoming'],
-              ['Past', s!.past_events, '/app/events?when=past'],
+              ['Live', s!.live_events, '/app/events?status=published&when=upcoming'],
+              ['Not live yet', s!.not_live_events, null],
+              ['Ended', s!.ended_events, '/app/events?when=past'],
               ['Registrations', s!.total_registrations, null],
             ].map(([label, value, to]) => {
               const body = (
@@ -57,12 +61,22 @@ export function DashboardPage() {
                 </CardContent>
               )
               return (
-                // Registrations has no link and is the 5th card: full width on phones so it doesn't sit alone.
-                <Card key={label as string} size="sm" className={to ? 'transition hover:ring-foreground/25' : 'col-span-2 md:col-span-1'}>
+                // Registrations is the 5th card: full width on phones so it doesn't sit alone.
+                // "Not live yet" has no link: no list filter means "not ended and not published" (D63).
+                <Card
+                  key={label as string}
+                  size="sm"
+                  className={cn(to && 'transition hover:ring-foreground/25', label === 'Registrations' && 'col-span-2 md:col-span-1')}
+                >
                   {to ? <Link to={to as string}>{body}</Link> : body}
                 </Card>
               )
             })}
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <EventList title="Upcoming" events={s!.upcoming} empty="Nothing coming up." more="/app/events?when=upcoming" />
+            <EventList title="Past" events={s!.past} empty="No past events yet." more="/app/events?when=past" />
           </div>
 
           <Card>
@@ -81,7 +95,7 @@ export function DashboardPage() {
                         <span className="text-muted-foreground"> · {r.category_name}</span>
                       </span>
                       <span className="text-muted-foreground">
-                        <Link to={`/app/events/${r.event_id}/participants`} className="hover:text-foreground hover:underline">
+                        <Link to={`/app/events/${r.event_id}/participants`} className="font-medium text-primary underline-offset-4 hover:underline">
                           {r.event_name}
                         </Link>
                         {' · '}
@@ -96,5 +110,37 @@ export function DashboardPage() {
         </>
       )}
     </div>
+  )
+}
+
+function EventList({ title, events, empty, more }: { title: string; events: EventBrief[]; empty: string; more: string }) {
+  return (
+    <Card>
+      <CardHeader className="flex items-center justify-between">
+        <CardTitle>{title}</CardTitle>
+        <Link to={more} className="text-sm text-primary underline-offset-4 hover:underline">
+          View all
+        </Link>
+      </CardHeader>
+      <CardContent>
+        {events.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{empty}</p>
+        ) : (
+          <ul className="-mx-2 grid text-sm">
+            {events.map((e) => (
+              <li key={e.id}>
+                <Link to={`/app/events/${e.id}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md px-2 py-2 hover:bg-muted">
+                  <span className="min-w-0 truncate font-medium">{e.name}</span>
+                  <span className="flex items-center gap-2 text-muted-foreground">
+                    {e.starts_at ? formatEventTime(e.starts_at, e.timezone) : 'No date yet'}
+                    <EventStatusBadge status={e.status} endsAt={e.ends_at} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   )
 }

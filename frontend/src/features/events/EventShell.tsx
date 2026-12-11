@@ -46,7 +46,7 @@ export function EventShell() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <h1 className="truncate text-2xl font-semibold tracking-tight">{event.name}</h1>
-              <EventStatusBadge status={event.status} />
+              <EventStatusBadge status={event.status} endsAt={event.ends_at} />
             </div>
             <Button
               variant="outline"

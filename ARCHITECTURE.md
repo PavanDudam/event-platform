@@ -392,7 +392,9 @@ stateDiagram-v2
 
 - `registrations_closed` is a separate manual flag (close/reopen) that works while the event is published.
 - **Publish pre-checks:** name, `starts_at` and `ends_at` set, `starts_at` not in the past, `venue` set if offline or `online_link` set if online, at least one ticket category, valid registration window (`reg_end_at <= ends_at`), form present, page config present.
-- **Cancel:** sets status `cancelled`. The public GET still returns the event (with `registration_state = cancelled`), so the page shows "This event has been cancelled" instead of a 404. Registration is rejected. Data is retained.
+- **Cancel:** sets status `cancelled`. The public GET still returns the event (with `registration_state = cancelled`), so the page shows "This event has been cancelled" instead of a 404. Registration is rejected. Data is retained. Every registrant gets a cancellation email (background task, D57).
+- **Editing a published event** must keep passing the publish pre-checks: a PATCH that causes a new problem (clears the venue or join link, moves the start into the past, closes registration after the end) is a 422 `PUBLISH_CHECKS_FAILED` and nothing is saved (D56). A published event can't delete its last ticket category (409 `LAST_TICKET`). On any event, total capacity (`max_registrations`) can't drop below the current registration count; the check holds the event-row lock (D61). Changing the time, timezone, mode, venue or join link emails every registrant the new details (D62).
+- **After `ends_at`:** the status stays `published` (the UI shows an "Ended" badge); close, reopen and cancel are 409 `EVENT_ENDED` (publish already fails its checks) (D59).
 - **Takedown (admin, P2):** sets `is_taken_down = true`, orthogonal to `status`. A taken-down event is a 404 on public routes regardless of status. The column ships in the first migration so building the admin panel later needs no schema change.
 - **Delete:** hard delete, cascades to categories and registrations. UI requires a typed-name confirmation.
 
@@ -471,7 +473,7 @@ Base path `/api/v1`. JSON everywhere except multipart uploads and CSV.
 | (client) | logout | token discarded client-side |
 
 ### Dashboard
-| GET | `/dashboard/summary` | totals, upcoming, past, recent registrations |
+| GET | `/dashboard/summary` | live / not-live / ended counts, next 5 upcoming and last 5 past events, recent registrations |
 |---|---|---|
 
 ### Events (all org-scoped)
@@ -689,7 +691,7 @@ CloudinaryStorage | LocalStorage (dev)
 
 ## 17. Dashboard and stats queries
 
-- **Org summary:** `COUNT(events)`, `COUNT(events WHERE status='published' AND ends_at >= now())` as "active", `COUNT(registrations)` joined through the org's events. Upcoming = `ends_at >= now()` (an event in progress still counts as upcoming), past = `ends_at < now()`. Recent registrations = latest 10 joined with the event name.
+- **Org summary:** counts that add up to the total (D58): live = `status='published' AND ends_at >= now()`, ended = `ends_at < now()`, not live = the rest (drafts, unpublished, cancelled, not over); plus `COUNT(registrations)` joined through the org's events. Lists: next 5 not-over events by `starts_at` (undated last) and last 5 ended by `ends_at`. Recent registrations = latest 10 joined with the event name.
 - **Event stats:** one grouped query `SELECT category_id, COUNT(*) ... GROUP BY category_id`, merged with category quantities to produce `registered`, `remaining`.
 - **P1 chart:** `date_trunc('day', created_at)` grouped counts.
 - All filtered by `org_id` through the event ownership check.
@@ -851,6 +853,14 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D53 | CSV export runs the query before the response starts, then streams the encoded rows (UTF-8 with BOM for Excel) | The DB session closes before a lazy generator would run. Rows sit in memory: fine at this scale, page with `yield_per` if needed |
 | D54 | `scripts/seed.py` builds the demo data through the real services (signup, create, form, page, publish, register), with a fixed random seed; it does nothing if `demo@example.com` exists. The past event is published, then its dates are moved back in SQL | Seed data passes the same validation as UI input and the same command seeds production safely. Publish rejects past dates, so a "past" event can only be made by shifting dates afterwards |
 | D55 | One router `errorElement` (`CrashPage`) for every route, and React 19 `<title>` on the public pages | A render crash shows a reload button instead of a blank page; shared links show the event name in the tab |
+| D56 | PATCH on a published event re-runs `publish_problems()` and rejects only problems the edit causes (new ones, or on a field it changed) | Publish rules can't be bypassed by editing afterwards, while an event already in progress (start in the past) can still have its text fixed. The same idea blocks deleting the last ticket category of a published event |
+| D57 | Cancelling queues one background task that emails every registrant (`email_service.send_notice` with `cancellation_notice`, same Brevo path as confirmations); a failed send skips that person and is logged as a count, without addresses | Participants learn about the cancellation; the cancel request returns at once. Shortcut: sequential sends, no retries; move to Brevo batch sending or a queue for large events |
+| D58 | Dashboard cards are Total, Live, Not live yet, Ended (live + not live + ended = total), with short Upcoming / Past lists under them; replaces the overlapping Active / Upcoming / Past counts | The old cards overlapped (Active was a subset of Upcoming) and confused testers; the assignment asks for upcoming and past events, not just numbers |
+| D59 | "Ended" is display-only (published and `ends_at` passed), not a stored status; after the end the API refuses close, reopen and cancel (409 `EVENT_ENDED`) | No migration or scheduled job. Without the guard, cancelling a finished event would email every participant |
+| D60 | "Download ticket" on the confirmation page calls `window.print()` with print styles (Save as PDF) | Name, ID, details and QR on one page with no PDF library; the QR still opens the confirmation |
+| D61 | PATCH with `max_registrations` takes the event-row lock and rejects a cap below the current registration count (422 on `max_registrations`) | Ticket quantity already had this rule; without it the cap could read "5" with 40 registered. The lock follows the rule that every capacity change takes the same lock as registrations |
+| D62 | After a PATCH that changes `starts_at`, `ends_at`, `timezone`, `mode`, `venue` or `online_link` on a non-cancelled event, every registrant gets an "Updated" email with the new time and place (same background path as D57). Text edits send nothing | Registrants act on the details from their confirmation email; a changed join link or time must reach them. Shortcut: one email per save, so several quick edits send several emails |
+| D63 | The dashboard's "Not live yet" card has no link | No events-list filter means "not ended and not published"; linking to `when=upcoming` showed live events too, so the list didn't match the number |
 
 ---
 
@@ -873,5 +883,6 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 - Emails are fire-and-forget (no retries, no outbox). Brevo's free plan caps sending (about 300/day), fine for a demo. Without a verified domain, mail from a free-mail sender may land in spam.
 - In-memory rate limiter works for a single instance only.
 - JWT in browser storage (no refresh tokens, no token revocation before expiry, other than deactivation checks).
-- Cancelled events keep their registrations but do not notify participants.
+- Cancellation and "details changed" emails go out one by one in a single background task (no retries); a large event takes a while and counts against the Brevo daily cap.
+- "Download ticket" uses the browser's print dialog (Save as PDF), not a generated file.
 - Free-tier hosting cold starts.

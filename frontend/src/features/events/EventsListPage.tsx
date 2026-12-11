@@ -183,7 +183,7 @@ function EventCard({ event }: { event: OrgEvent }) {
       <div className="grid gap-2 p-4">
         <div className="flex items-start justify-between gap-2">
           <h2 className="line-clamp-2 font-medium">{event.name}</h2>
-          <EventStatusBadge status={event.status} />
+          <EventStatusBadge status={event.status} endsAt={event.ends_at} />
         </div>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <CalendarIcon aria-hidden className="size-4 shrink-0" />

@@ -8,11 +8,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, ValidationFailed
-from app.models import Event, Organization, TicketCategory
+from app.models import Event, Organization, Registration, TicketCategory
 from app.schemas.event import EventCreate, EventUpdate
 from app.services import slug_service
+from app.services.email_service import Recipient
 from app.services.storage_service import save_image
-from app.services.ticket_service import lock_event
+from app.services.ticket_service import lock_event, registered_counts
 
 SLUG_RETRIES = 3
 NOT_NULL_FIELDS = ("name", "timezone", "mode")
@@ -110,9 +111,27 @@ def update_event(db: Session, event: Event, data: EventUpdate) -> Event:
     nulls = {k: "This field cannot be empty." for k in NOT_NULL_FIELDS if k in values and values[k] is None}
     if nulls:
         raise ValidationFailed("Some fields are invalid.", fields=nulls)
+    if values.get("max_registrations") is not None:
+        # Same lock as registrations, so the count can't grow between this check and the commit.
+        lock_event(db, event)
+        registered = sum(registered_counts(db, event.id).values())
+        if values["max_registrations"] < registered:
+            msg = f"{registered} people already registered for this event."
+            raise ValidationFailed(msg, fields={"max_registrations": f"Must be at least {registered}."})
+    changed = {k for k, v in values.items() if getattr(event, k) != v}
+    now = datetime.now(UTC)
+    before = publish_problems(db, event, now) if event.status == "published" else {}
     for key, value in values.items():
         setattr(event, key, value)
     _check_times(event)
+    if event.status == "published":
+        # A live event must keep passing the publish checks. Only problems this edit causes
+        # count: an event already in progress can still have its description edited (D56).
+        after = publish_problems(db, event, now)
+        bad = {k: v for k, v in after.items() if k not in before or k in changed}
+        if bad:
+            db.rollback()
+            raise ValidationFailed("A published event must still pass the publish checks.", code="PUBLISH_CHECKS_FAILED", fields=bad)
     db.commit()
     return event
 
@@ -164,15 +183,32 @@ def publish_problems(db: Session, event: Event, now: datetime) -> dict[str, str]
     return problems
 
 
+# Changing any of these after people registered emails them the new details (D62).
+KEY_DETAILS = ("starts_at", "ends_at", "timezone", "mode", "venue", "online_link")
+
+
+def key_details(event: Event) -> tuple[Any, ...]:
+    return tuple(getattr(event, k) for k in KEY_DETAILS)
+
+
+def registrants(db: Session, event: Event) -> list[Recipient]:
+    """Plain values for a background email task (D57)."""
+    rows = db.execute(select(Registration.email, Registration.full_name).where(Registration.event_id == event.id)).all()
+    return [Recipient(email=e, name=n) for e, n in rows]
+
+
 def change_status(db: Session, event: Event, action: Action) -> Event:
     # Same lock as tickets and registrations: no ticket can be deleted mid-check, and a
     # registration in flight finishes before the status changes.
     lock_event(db, event)
     if event.status not in ALLOWED_FROM[action]:
         raise Conflict(f"Can't {action.replace('-', ' ')} an event that is {event.status}.", code="INVALID_TRANSITION")
+    now = datetime.now(UTC)
+    if action not in ("publish", "unpublish") and event.ends_at and event.ends_at < now:
+        # Publish has its own checklist; cancelling a finished event would email everyone (D59).
+        raise Conflict("This event has already ended.", code="EVENT_ENDED")
 
     if action == "publish":
-        now = datetime.now(UTC)
         problems = publish_problems(db, event, now)
         if problems:
             raise ValidationFailed("Fix these before publishing.", code="PUBLISH_CHECKS_FAILED", fields=problems)

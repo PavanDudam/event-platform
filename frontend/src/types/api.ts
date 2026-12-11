@@ -203,11 +203,22 @@ export interface ParticipantFilters {
   to?: string
 }
 
+export interface EventBrief {
+  id: string
+  name: string
+  status: EventStatus
+  starts_at: string | null
+  ends_at: string | null
+  timezone: string
+}
+
 export interface DashboardSummary {
   total_events: number
-  active_events: number
-  upcoming_events: number
-  past_events: number
+  live_events: number
+  not_live_events: number
+  ended_events: number
+  upcoming: EventBrief[]
+  past: EventBrief[]
   total_registrations: number
   recent_registrations: {
     reg_code: string

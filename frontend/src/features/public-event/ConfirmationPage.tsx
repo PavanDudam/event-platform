@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
-import { CheckCircle2Icon } from 'lucide-react'
+import { CheckCircle2Icon, DownloadIcon } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { Link, useParams } from 'react-router-dom'
 
@@ -8,6 +8,7 @@ import { confirmationKey, getConfirmation } from '@/api/public'
 import { NotFoundPage } from '@/components/common/NotFoundPage'
 import { FullPageSpinner } from '@/components/common/Spinner'
 import { ErrorBanner } from '@/components/common/States'
+import { Button } from '@/components/ui/button'
 import { formatEventTime } from '@/lib/datetime'
 
 /** /registration/:code — confirmation with a QR code. Reachable from the email link too. */
@@ -34,7 +35,7 @@ export function ConfirmationPage() {
   ]
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted/40 px-4 py-10">
+    <main className="flex min-h-svh items-center justify-center bg-muted/40 px-4 py-10 print:bg-transparent">
       <title>{`Registered: ${r.event_name}`}</title>
       <div className="grid w-full max-w-md gap-6 rounded-2xl bg-background p-6 shadow-sm ring-1 ring-foreground/10">
         <div className="grid justify-items-center gap-2 text-center">
@@ -63,6 +64,11 @@ export function ConfirmationPage() {
         <p className="text-center text-xs text-muted-foreground">
           A confirmation email is on its way. Keep this page or the QR code handy for the event.
         </p>
+        {/* The browser's print dialog saves the ticket as a PDF; no PDF library needed. */}
+        <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
+          <DownloadIcon />
+          Download ticket (PDF)
+        </Button>
       </div>
     </main>
   )

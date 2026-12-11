@@ -179,6 +179,7 @@ export interface EventStats {
   capacity: number
   remaining: number
   categories: { id: string; name: string; quantity: number; registered: number; remaining: number }[]
+  daily: { date: string; count: number }[]
 }
 
 export interface Participant {

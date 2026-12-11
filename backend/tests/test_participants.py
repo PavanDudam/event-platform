@@ -107,3 +107,24 @@ def test_dashboard_lists_unpublished_events_starting_soon(client):
     create(client, h, name="Undated Draft", starts_at=None, ends_at=None)
     summary = client.get("/api/v1/dashboard/summary", headers=h).json()
     assert [e["name"] for e in summary["unpublished_soon"]] == ["Soon Draft"]
+
+
+def test_stats_daily_series_in_event_timezone(client):
+    from sqlalchemy import text
+
+    from app.db.session import engine
+
+    h, url, event, (general, _) = published(client)
+    assert client.get(f"{url}/stats", headers=h).json()["daily"] == []
+    register(client, event["slug"], general, email="a@x.com")
+    register(client, event["slug"], general, email="b@x.com")
+    with engine.begin() as conn:
+        # 20:00 UTC is already the next day in India (+05:30).
+        conn.execute(text("UPDATE registrations SET created_at = '2027-01-01T20:00:00Z' WHERE email = 'a@x.com'"))
+        conn.execute(text("UPDATE registrations SET created_at = '2027-01-04T10:00:00Z' WHERE email = 'b@x.com'"))
+    daily = client.get(f"{url}/stats", headers=h).json()["daily"]
+    assert daily == [
+        {"date": "2027-01-02", "count": 1},
+        {"date": "2027-01-03", "count": 0},
+        {"date": "2027-01-04", "count": 1},
+    ]

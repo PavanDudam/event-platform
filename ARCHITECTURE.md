@@ -506,7 +506,7 @@ Base path `/api/v1`. JSON everywhere except multipart uploads and CSV.
 ### Participants and stats
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/events/{id}/stats` | total, per category, remaining, (P1) per-day series |
+| GET | `/events/{id}/stats` | total, per category, remaining, per-day series (`daily`) |
 | GET | `/events/{id}/registrations` | `search` (name/email/phone), `category_id`, `from`, `to`, pagination |
 | GET | `/events/{id}/registrations/{rid}` | full details incl. answers |
 | GET | `/events/{id}/registrations/export` | streams CSV with the same filters |
@@ -693,7 +693,7 @@ CloudinaryStorage | LocalStorage (dev)
 
 - **Org summary:** counts that add up to the total (D58): live = `status='published' AND ends_at >= now()`, ended = `ends_at < now()`, not live = the rest (drafts, unpublished, cancelled, not over); plus `COUNT(registrations)` joined through the org's events. Lists: next 5 not-over events by `starts_at` (undated last) and last 5 ended by `ends_at`, plus every draft or unpublished event starting in the next 7 days (`unpublished_soon`, D64). Recent registrations = latest 10 joined with the event name.
 - **Event stats:** one grouped query `SELECT category_id, COUNT(*) ... GROUP BY category_id`, merged with category quantities to produce `registered`, `remaining`.
-- **P1 chart:** `date_trunc('day', created_at)` grouped counts.
+- **Registrations-over-time chart:** counts grouped by `date(timezone(event.timezone, created_at))`, so days follow the event's timezone; the series runs from the first to the last registration day with empty days as 0 (`daily` in event stats, D65).
 - All filtered by `org_id` through the event ownership check.
 
 ---
@@ -862,6 +862,7 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D62 | After a PATCH that changes `starts_at`, `ends_at`, `timezone`, `mode`, `venue` or `online_link` on a non-cancelled event, every registrant gets an "Updated" email with the new time and place (same background path as D57). Text edits send nothing | Registrants act on the details from their confirmation email; a changed join link or time must reach them. Shortcut: one email per save, so several quick edits send several emails |
 | D63 | The dashboard's "Not live yet" card has no link | No events-list filter means "not ended and not published"; linking to `when=upcoming` showed live events too, so the list didn't match the number |
 | D64 | Dashboard warning for draft or unpublished events that start within 7 days (start still in the future), linking to each event's Settings; no scheduled publishing or reminder emails | Catches a forgotten publish with no scheduler: Render's free tier sleeps, so a timed job would need an outside cron. Scheduled publishing is future work |
+| D65 | Registrations-over-time chart on the event Overview: `daily` added to `GET /events/{id}/stats` (event-timezone days, gaps filled server-side), drawn as plain bars with no chart library | One small bar chart doesn't justify a ~100 KB dependency; filling gaps on the server keeps the client dumb and the series testable |
 
 ---
 

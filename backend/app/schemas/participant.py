@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel
@@ -28,11 +28,17 @@ class CategoryStats(BaseModel):
     remaining: int
 
 
+class DailyCount(BaseModel):
+    date: date
+    count: int
+
+
 class EventStats(BaseModel):
     registered: int
     capacity: int
     remaining: int
     categories: list[CategoryStats]
+    daily: list[DailyCount]  # first to last registration day, in the event's timezone, gaps filled with 0
 
 
 class RecentRegistration(BaseModel):

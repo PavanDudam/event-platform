@@ -4,12 +4,16 @@
 
 Uses DATABASE_URL like the app, so the same command seeds production (Neon). Everything goes
 through the real services, so seed data passes the same validation as data typed in the UI.
-Safe to re-run: if the demo org already exists, nothing is changed.
+Also creates the demo platform admin (admin@example.com) if missing, since there is no admin sign-up.
+Safe to re-run: if the demo org or admin already exists, it is left unchanged, except that missing
+demo banners and logos (scripts/demo_images) are added. Images go to the configured storage, so for
+production set STORAGE_BACKEND=cloudinary and CLOUDINARY_URL in the shell, or the URLs point at local disk.
 """
 
 import os
 import random
 import sys
+from pathlib import Path
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
@@ -22,12 +26,15 @@ from app.schemas.form_schema import FormSchema
 from app.schemas.page_config import PageConfig
 from app.schemas.registration import RegistrationCreate
 from app.schemas.ticket import TicketCreate
-from app.services import auth_service, event_service, form_service, page_service, registration_service, ticket_service
+from app.services import admin_service, auth_service, event_service, form_service, page_service, registration_service, ticket_service
+from app.services.storage_service import save_image
 from scripts.progress import Progress
 
 DEMO_EMAIL = "demo@example.com"
 # Documented in the README as the reviewer login. Override with SEED_PASSWORD for a private copy.
 DEMO_PASSWORD = os.environ.get("SEED_PASSWORD", "demo12345")
+ADMIN_EMAIL = "admin@example.com"
+ADMIN_PASSWORD = os.environ.get("SEED_ADMIN_PASSWORD", "admin12345")
 
 FIRST = ["Aarav", "Priya", "Rohan", "Ananya", "Vikram", "Sneha", "Karthik", "Divya", "Arjun", "Meera",
          "Rahul", "Kavya", "Aditya", "Isha", "Nikhil", "Pooja", "Siddharth", "Lakshmi", "Varun", "Neha"]
@@ -82,6 +89,32 @@ PAGE = {
 }
 
 
+IMAGES = Path(__file__).parent / "demo_images"
+# event name -> image file prefix in scripts/demo_images
+EVENT_IMAGES = {
+    "TechFest 2027": "techfest",
+    "Monsoon Web Meetup": "meetup",
+    "Winter Hack Night": "hacknight",
+    "AI Workshop Series": "ai-workshop",
+}
+
+
+def add_images(db, org: Organization) -> int:
+    """Upload the demo org logo and event banners/logos where missing. Returns how many were added."""
+    added = 0
+    if not org.logo_url:
+        org.logo_url = save_image((IMAGES / "org-logo.png").read_bytes(), "logo", "org-logos")
+        db.commit()
+        added += 1
+    for event in db.scalars(select(Event).where(Event.org_id == org.id, Event.name.in_(EVENT_IMAGES))):
+        prefix = EVENT_IMAGES[event.name]
+        for kind, file in (("banner", f"{prefix}-banner.jpg"), ("logo", f"{prefix}-logo.png")):
+            if not getattr(event, f"{kind}_url"):
+                event_service.set_image(db, event, kind, (IMAGES / file).read_bytes())
+                added += 1
+    return added
+
+
 def _create(db, org, tickets: list[tuple[str, str, int]], **fields) -> Event:
     event = event_service.create_event(db, org, EventCreate(**fields))
     for name, description, quantity in tickets:
@@ -117,8 +150,13 @@ def main() -> None:
     rng = random.Random(2027)  # same demo data on every database
     db = SessionLocal()
     try:
-        if db.scalar(select(Organization.id).where(Organization.email == DEMO_EMAIL)):
-            print(f"Demo org {DEMO_EMAIL} already exists; nothing changed.")
+        # Separate from the demo org, so re-running the seed on an existing database still adds the admin.
+        if admin_service.ensure_admin(db, ADMIN_EMAIL, ADMIN_PASSWORD):
+            print(f"Created demo admin {ADMIN_EMAIL}.")
+        existing = db.scalar(select(Organization).where(Organization.email == DEMO_EMAIL))
+        if existing:
+            added = add_images(db, existing)
+            print(f"Demo org {DEMO_EMAIL} already exists; nothing changed" + (f" except {added} images added." if added else "."))
             return
 
         # 1 org + 4 events + 40 registrations
@@ -176,6 +214,7 @@ def main() -> None:
         # 4. A draft still being set up.
         _create(db, org, [], name="AI Workshop Series", category="Workshop", mode="online")
         progress.finish("Created draft AI Workshop Series")
+        print(f"Added {add_images(db, org)} demo images.")
 
         print(f"Seeded demo org {DEMO_EMAIL} with 4 events. Public page: /event/{techfest.slug}")
     finally:

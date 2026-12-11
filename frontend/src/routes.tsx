@@ -14,6 +14,8 @@ import { FormBuilderTab } from '@/features/form-builder/FormBuilderTab'
 import { PageBuilderTab } from '@/features/page-builder/PageBuilderTab'
 import { EventWizardPage } from '@/features/events/wizard/EventWizardPage'
 import { CrashPage } from '@/components/common/CrashPage'
+import { AdminLoginPage } from '@/features/admin/AdminLoginPage'
+import { AdminPage } from '@/features/admin/AdminPage'
 import { NotFoundPage } from '@/components/common/NotFoundPage'
 import { ConfirmationPage } from '@/features/public-event/ConfirmationPage'
 import { PublicEventPage } from '@/features/public-event/PublicEventPage'
@@ -62,6 +64,9 @@ export const router = createBrowserRouter([
           { path: '/app/events/:id/preview', element: <EventPreviewPage /> },
         ],
       },
+      // Platform owner (D66): separate login and token from organizations.
+      { path: '/admin/login', element: <AdminLoginPage /> },
+      { path: '/admin', element: <AdminPage /> },
       // Public: no account needed.
       { path: '/event/:slug', element: <PublicEventPage /> },
       { path: '/registration/:code', element: <ConfirmationPage /> },

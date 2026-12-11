@@ -518,8 +518,8 @@ Base path `/api/v1`. JSON everywhere except multipart uploads and CSV.
 | POST | `/public/events/{slug}/register` | the transactional endpoint (section 11) |
 | GET | `/public/registrations/{reg_code}` | confirmation data |
 
-### Admin (P2)
-`POST /admin/login`, `GET /admin/orgs`, `PATCH /admin/orgs/{id}` (activate/deactivate), `GET /admin/events`, `POST /admin/events/{id}/takedown`, `GET /admin/stats`.
+### Admin (built, D66)
+`POST /admin/login`, `GET /admin/stats`, `GET /admin/orgs`, `PATCH /admin/orgs/{id}` (`{"is_active"}`: activate/deactivate), `GET /admin/events`, `PATCH /admin/events/{id}` (`{"is_taken_down"}`: take down or restore). Every route except login needs a token with `role=admin`; an org token gets 401, and an admin token gets 401 on org routes.
 
 ---
 
@@ -863,6 +863,7 @@ Cut order if time runs short (cut from the bottom): chart, admin panel, extra te
 | D63 | The dashboard's "Not live yet" card has no link | No events-list filter means "not ended and not published"; linking to `when=upcoming` showed live events too, so the list didn't match the number |
 | D64 | Dashboard warning for draft or unpublished events that start within 7 days (start still in the future), linking to each event's Settings; no scheduled publishing or reminder emails | Catches a forgotten publish with no scheduler: Render's free tier sleeps, so a timed job would need an outside cron. Scheduled publishing is future work |
 | D65 | Registrations-over-time chart on the event Overview: `daily` added to `GET /events/{id}/stats` (event-timezone days, gaps filled server-side), drawn as plain bars with no chart library | One small bar chart doesn't justify a ~100 KB dependency; filling gaps on the server keeps the client dumb and the series testable |
+| D66 | Admin panel: `admins` table and `role=admin` JWT (no admin sign-up; `scripts/seed.py` creates `admin@example.com`, password from `SEED_ADMIN_PASSWORD`, default `admin12345`). `/admin/*` routes list every org and event with counts and flip `organizations.is_active` / `events.is_taken_down`; takedown is a `PATCH` with a boolean instead of `POST …/takedown`, so a mistaken takedown can be restored. The frontend keeps the admin token under its own storage key and API client. No pagination on the admin lists | The flags were already enforced (deactivated orgs can't log in or use the API; taken-down events 404 publicly), so the panel only reads and flips them. Separate token storage means an admin and an org session never mix. Shortcut: unpaginated lists, add paging when the platform grows. A deactivated org's events stay public until taken down |
 
 ---
 

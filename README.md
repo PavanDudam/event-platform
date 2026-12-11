@@ -8,11 +8,11 @@ Organizations sign up, create events, build a public landing page and a registra
 | **API docs** | https://event-platform-api-1kdz.onrender.com/docs |
 | **Demo video** | https://www.loom.com/share/a8c7652f5dbd4775a09d570a5904b93d |
 | **Test organization** | `demo@example.com` / `demo12345` |
-| **Admin account** | Not built (admin panel is a skipped bonus) |
+| **Admin account** | `admin@example.com` / `admin12345` at [/admin/login](https://event-platform-cdn.pages.dev/admin/login) |
 
 > **First load can take ~50 seconds.** The API runs on Render's free tier, which sleeps after 15 minutes idle. If a page shows "Cannot reach the server", wait a moment and retry.
 
-The full design (schema, API, rules, and 65 recorded decisions with reasons) is in [ARCHITECTURE.md](ARCHITECTURE.md).
+The full design (schema, API, rules, and 66 recorded decisions with reasons) is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
@@ -50,7 +50,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env
 .venv/bin/alembic upgrade head
-.venv/bin/python -m scripts.seed          # demo org with events and 40 registrations
+.venv/bin/python -m scripts.seed          # demo org with events and 40 registrations, plus the demo admin and demo images
 .venv/bin/uvicorn app.main:app --reload --port 8000   # docs at http://localhost:8000/docs
 
 # 3. Web (new terminal)
@@ -62,7 +62,7 @@ npm run dev                                # http://localhost:5173
 
 Locally, emails are printed to the API console and images are saved to `backend/uploads`. `.env.example` files are in `backend/` and `frontend/`; real secrets live only in the hosts' environment settings.
 
-**Tests:** `cd backend && .venv/bin/pytest -q` (62 tests, against a real Postgres database `events_test` on port 5433). **Frontend checks:** `cd frontend && npm run build && npm run lint`.
+**Tests:** `cd backend && .venv/bin/pytest -q` (67 tests, against a real Postgres database `events_test` on port 5433). **Frontend checks:** `cd frontend && npm run build && npm run lint`.
 
 ---
 
@@ -164,14 +164,14 @@ The lock is on the event, not the category, because the event-wide limit spans c
 11. **UI/UX:** responsive down to 375 px, loading, empty and error states on every view, validation on client and server, field-level server errors shown inline.
 
 ### Bonus
+- **Admin panel (module 10):** separate login at `/admin/login`; platform totals, every organization (activate/deactivate) and every event (take down/restore). A deactivated org can't log in or use the API; a taken-down event's public page and registration return 404.
 - Downloadable ticket with a QR code (save as PDF from the confirmation page).
 - Registrations-over-time chart on each event's Overview.
 - Custom validation rules (min/max length, number range).
-- Automated tests: 62 backend tests, including the concurrency races and tenant isolation.
+- Automated tests: 67 backend tests, including the concurrency races, tenant isolation and admin access.
 - Cancellation and "details changed" emails to registrants.
 
 ### Skipped
-- Admin panel (module 10). The `is_taken_down` column and `admins` table exist, but there are no admin routes or pages.
 - Drag-and-drop reordering (up/down buttons instead), a second page template, file-upload fields, multiple event images and a promo video link.
 - Scheduled publishing (the dashboard warns about drafts starting soon instead).
 
@@ -181,6 +181,8 @@ The lock is on the event, not the category, because the event-wide limit spans c
 - **The rate limiter is in memory,** so it only works with a single API instance.
 - **The login token is stored in the browser** (no refresh tokens or server-side logout).
 - **"Ended" is display-only:** an event's stored status stays `published` after it ends.
+- **Deactivating an organization blocks its logins, but its published events stay public** until the admin takes them down.
+- **Admin lists aren't paginated** (fine at demo size).
 - **Free-tier cold start** of about 50 seconds on the first request.
 
 ---

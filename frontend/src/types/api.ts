@@ -231,3 +231,33 @@ export interface DashboardSummary {
     created_at: string
   }[]
 }
+
+export interface PlatformStats {
+  organizations: number
+  active_organizations: number
+  events: number
+  registrations: number
+}
+
+export interface AdminOrg {
+  id: string
+  name: string
+  email: string
+  phone: string
+  is_active: boolean
+  created_at: string
+  events: number
+  registrations: number
+}
+
+export interface AdminEvent {
+  id: string
+  name: string
+  slug: string
+  status: EventStatus
+  is_taken_down: boolean
+  starts_at: string | null
+  org_id: string
+  org_name: string
+  registrations: number
+}

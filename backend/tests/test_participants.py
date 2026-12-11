@@ -91,3 +91,19 @@ def test_dashboard_summary(client):
     assert [e["name"] for e in summary["upcoming"]] == ["TechFest 2027", "Draft Night"]
     assert [e["name"] for e in summary["past"]] == ["Old Meetup"]
     assert summary["recent_registrations"][0]["event_name"] == "TechFest 2027"
+
+
+def test_dashboard_lists_unpublished_events_starting_soon(client):
+    from datetime import UTC, timedelta
+
+    def at(days):
+        start = datetime.now(UTC) + timedelta(days=days)
+        return {"starts_at": start.isoformat(), "ends_at": (start + timedelta(hours=8)).isoformat()}
+
+    h, _, _, _ = published(client, **at(2))  # published: not a warning
+    create(client, h, name="Soon Draft", **at(2))
+    create(client, h, name="Later Draft", **at(30))
+    create(client, h, name="Past-start Draft", **at(-1))  # can't be published anymore
+    create(client, h, name="Undated Draft", starts_at=None, ends_at=None)
+    summary = client.get("/api/v1/dashboard/summary", headers=h).json()
+    assert [e["name"] for e in summary["unpublished_soon"]] == ["Soon Draft"]

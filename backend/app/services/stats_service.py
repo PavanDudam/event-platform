@@ -1,7 +1,7 @@
 """Event stats and the org dashboard (ARCHITECTURE.md section 17). Everything is scoped by the
 caller: an owned event, or the current org."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -10,6 +10,8 @@ from app.models import Event, Organization, Registration, TicketCategory
 from app.schemas.participant import CategoryStats, DashboardSummary, EventBrief, EventStats, RecentRegistration
 from app.services.registration_state import registration_state
 from app.services.ticket_service import registered_counts
+
+UNPUBLISHED_SOON_DAYS = 7
 
 
 def event_stats(db: Session, event: Event) -> EventStats:
@@ -50,6 +52,15 @@ def dashboard_summary(db: Session, org: Organization) -> DashboardSummary:
     mine = select(Event).where(Event.org_id == org.id)
     upcoming = db.scalars(mine.where(not_over).order_by(Event.starts_at.asc().nulls_last(), Event.id).limit(5))
     past = db.scalars(mine.where(Event.ends_at < now).order_by(Event.ends_at.desc(), Event.id).limit(5))
+    # Not public yet but starting within a week: the organizer may have forgotten to publish (D64).
+    # A start already in the past can't be published, so those are left out.
+    unpublished_soon = db.scalars(
+        mine.where(
+            Event.status.in_(("draft", "unpublished")),
+            Event.starts_at > now,
+            Event.starts_at <= now + timedelta(days=UNPUBLISHED_SOON_DAYS),
+        ).order_by(Event.starts_at, Event.id)
+    )
     registrations = db.scalar(
         select(func.count()).select_from(Registration).join(Event).where(Event.org_id == org.id)
     )
@@ -75,6 +86,7 @@ def dashboard_summary(db: Session, org: Organization) -> DashboardSummary:
         ended_events=ended,
         upcoming=[EventBrief.model_validate(e, from_attributes=True) for e in upcoming],
         past=[EventBrief.model_validate(e, from_attributes=True) for e in past],
+        unpublished_soon=[EventBrief.model_validate(e, from_attributes=True) for e in unpublished_soon],
         total_registrations=registrations or 0,
         recent_registrations=[RecentRegistration.model_validate(r._asdict()) for r in recent],
     )

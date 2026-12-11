@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TicketsManager } from '@/features/tickets/TicketsManager'
 import { cn } from '@/lib/utils'
+import type { EventStats } from '@/types/api'
 
 import { EventStatusBadge } from './EventStatusBadge'
 import { useEvent } from './useEvent'
@@ -174,7 +175,61 @@ function EventStatsPanel({ eventId }: { eventId: string }) {
           </CardContent>
         </Card>
       )}
+      {s.daily.length > 0 && <DailyChart daily={s.daily} />}
     </div>
+  )
+}
+
+const DAY = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const dayLabel = (iso: string) => DAY.format(new Date(`${iso}T00:00:00Z`))
+
+/** Registrations per day as plain bars: no chart library for one small chart (D65). */
+function DailyChart({ daily }: { daily: EventStats['daily'] }) {
+  const max = Math.max(...daily.map((d) => d.count))
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Registrations over time</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-2">
+        {/* mt-8 leaves room for the label above the tallest bar: the card clips overflow. */}
+        <div className="mt-8 flex h-40 items-end gap-1" role="list" aria-label="Registrations per day">
+          {daily.map((d, i) => {
+            const label = `${dayLabel(d.date)}: ${d.count} ${d.count === 1 ? 'registration' : 'registrations'}`
+            // Edge labels anchor inward so they don't spill out of the card.
+            const align = i < daily.length / 3 ? 'left-0' : i >= (daily.length * 2) / 3 ? 'right-0' : 'left-1/2 -translate-x-1/2'
+            return (
+              <div
+                key={d.date}
+                role="listitem"
+                tabIndex={0}
+                aria-label={label}
+                className="group flex h-full min-w-0 flex-1 flex-col justify-end rounded-sm outline-none hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div
+                  className="relative rounded-t-md bg-indigo-500/85 transition-colors group-hover:bg-indigo-600 group-focus-visible:bg-indigo-600 dark:bg-indigo-400/85 dark:group-hover:bg-indigo-300"
+                  style={{ height: `${(d.count / max) * 100}%`, minHeight: d.count ? 3 : 0 }}
+                >
+                  <span
+                    className={cn(
+                      'pointer-events-none absolute bottom-full z-10 mb-1.5 hidden whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-xs font-medium text-background shadow-sm group-hover:block group-focus-visible:block',
+                      align,
+                    )}
+                  >
+                    {label}
+                  </span>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
+          <span>{dayLabel(daily[0].date)}</span>
+          <span>Peak {max} a day</span>
+          <span>{dayLabel(daily[daily.length - 1].date)}</span>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 

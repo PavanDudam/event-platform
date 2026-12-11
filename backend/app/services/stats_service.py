@@ -7,7 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Event, Organization, Registration, TicketCategory
-from app.schemas.participant import CategoryStats, DashboardSummary, EventBrief, EventStats, RecentRegistration
+from app.schemas.participant import CategoryStats, DailyCount, DashboardSummary, EventBrief, EventStats, RecentRegistration
 from app.services.registration_state import registration_state
 from app.services.ticket_service import registered_counts
 
@@ -26,6 +26,16 @@ def event_stats(db: Session, event: Event) -> EventStats:
     # Same function as the public page, so "remaining" matches what visitors see.
     state = registration_state(event, categories, counts, datetime.now(UTC))
     capacity = event.max_registrations if event.max_registrations is not None else sum(c.quantity for c in categories)
+    # Group by the calendar day where the event happens, not UTC (D65).
+    day = func.date(func.timezone(event.timezone, Registration.created_at))
+    per_day = dict(db.execute(select(day, func.count()).where(Registration.event_id == event.id).group_by(day)).all())
+    daily = []
+    if per_day:
+        first, last = min(per_day), max(per_day)
+        daily = [
+            DailyCount(date=first + timedelta(days=i), count=per_day.get(first + timedelta(days=i), 0))
+            for i in range((last - first).days + 1)
+        ]
     return EventStats(
         registered=sum(counts.values()),
         capacity=capacity,
@@ -36,6 +46,7 @@ def event_stats(db: Session, event: Event) -> EventStats:
             )
             for c in categories
         ],
+        daily=daily,
     )
 
 

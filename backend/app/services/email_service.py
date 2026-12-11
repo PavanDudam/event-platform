@@ -1,4 +1,4 @@
-"""Confirmation and cancellation emails (ARCHITECTURE.md section 15). Runs as a background task after the
+"""Confirmation emails and notices to registrants (ARCHITECTURE.md section 15). Runs as a background task after the
 registration commits, so it gets plain values, not ORM objects, and never raises."""
 
 import html
@@ -92,29 +92,64 @@ def send_confirmation(mail: ConfirmationEmail) -> None:
 
 
 @dataclass
-class CancellationEmail:
-    to_email: str
-    to_name: str
-    event_name: str
-    event_slug: str
+class Recipient:
+    email: str
+    name: str
 
 
-def send_cancellations(mails: list[CancellationEmail]) -> None:
+@dataclass
+class EventNotice:
+    """One message to every registrant: a cancellation or changed details."""
+    subject: str
+    message: str
+    rows: list[tuple[str, str]]
+    link: str
+
+
+def _event_link(slug: str) -> str:
+    return f"{get_settings().public_app_url}/event/{slug}"
+
+
+def cancellation_notice(event_name: str, slug: str) -> EventNotice:
+    return EventNotice(
+        subject=f"Cancelled: {event_name}",
+        message=f"The organizer has cancelled {event_name}. Sorry for the inconvenience.",
+        rows=[],
+        link=_event_link(slug),
+    )
+
+
+def update_notice(
+    event_name: str, slug: str, starts_at: datetime | None, tz: str, mode: str, venue: str | None, online_link: str | None
+) -> EventNotice:
+    where = (online_link or "The link will be shared by the organizer") if mode == "online" else (venue or "To be announced")
+    return EventNotice(
+        subject=f"Updated: {event_name}",
+        message=f"The organizer changed the details of {event_name}. Your registration still stands.",
+        rows=[("When", _when(starts_at, tz)), ("Join link" if mode == "online" else "Venue", where)],
+        link=_event_link(slug),
+    )
+
+
+def send_notice(notice: EventNotice, recipients: list[Recipient]) -> None:
     """One email per registrant, sent one after another (D57). A failure skips that person only."""
     failed = 0
-    for mail in mails:
-        link = f"{get_settings().public_app_url}/event/{mail.event_slug}"
-        subject = f"Cancelled: {mail.event_name}"
-        text = f"Hi {mail.to_name},\n\nThe organizer has cancelled {mail.event_name}. Sorry for the inconvenience.\n\nEvent page: {link}\n"
+    cells = "".join(
+        f'<tr><td style="padding:4px 12px 4px 0;color:#666">{k}</td><td style="padding:4px 0"><b>{html.escape(v)}</b></td></tr>'
+        for k, v in notice.rows
+    )
+    for r in recipients:
+        text = f"Hi {r.name},\n\n{notice.message}\n\n" + "".join(f"{k}: {v}\n" for k, v in notice.rows) + f"\nEvent page: {notice.link}\n"
         body = (
             f'<div style="font-family:sans-serif;font-size:15px;color:#111">'
-            f"<p>Hi {html.escape(mail.to_name)},</p>"
-            f"<p>The organizer has cancelled <b>{html.escape(mail.event_name)}</b>. Sorry for the inconvenience.</p>"
-            f'<p><a href="{html.escape(link)}">View the event page</a></p></div>'
+            f"<p>Hi {html.escape(r.name)},</p><p>{html.escape(notice.message)}</p>"
+            f"{f'<table>{cells}</table>' if cells else ''}"
+            f'<p><a href="{html.escape(notice.link)}">View the event page</a></p></div>'
         )
         try:
-            _send(mail.to_email, mail.to_name, subject, text, body)
+            _send(r.email, r.name, notice.subject, text, body)
         except Exception:
             failed += 1
     if failed:
-        logger.error("Cancellation email failed for %d of %d registrants of %s", failed, len(mails), mails[0].event_slug)
+        # No addresses in the log, only the count and subject.
+        logger.error("%d of %d emails failed: %s", failed, len(recipients), notice.subject)

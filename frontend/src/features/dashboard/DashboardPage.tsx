@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EventStatusBadge } from '@/features/events/EventStatusBadge'
 import { formatEventTime } from '@/lib/datetime'
+import { cn } from '@/lib/utils'
 import type { EventBrief } from '@/types/api'
 
 export function DashboardPage() {
@@ -49,7 +50,7 @@ export function DashboardPage() {
             {[
               ['Total events', s!.total_events, '/app/events'],
               ['Live', s!.live_events, '/app/events?status=published&when=upcoming'],
-              ['Not live yet', s!.not_live_events, '/app/events?when=upcoming'],
+              ['Not live yet', s!.not_live_events, null],
               ['Ended', s!.ended_events, '/app/events?when=past'],
               ['Registrations', s!.total_registrations, null],
             ].map(([label, value, to]) => {
@@ -60,8 +61,13 @@ export function DashboardPage() {
                 </CardContent>
               )
               return (
-                // Registrations has no link and is the 5th card: full width on phones so it doesn't sit alone.
-                <Card key={label as string} size="sm" className={to ? 'transition hover:ring-foreground/25' : 'col-span-2 md:col-span-1'}>
+                // Registrations is the 5th card: full width on phones so it doesn't sit alone.
+                // "Not live yet" has no link: no list filter means "not ended and not published" (D63).
+                <Card
+                  key={label as string}
+                  size="sm"
+                  className={cn(to && 'transition hover:ring-foreground/25', label === 'Registrations' && 'col-span-2 md:col-span-1')}
+                >
                   {to ? <Link to={to as string}>{body}</Link> : body}
                 </Card>
               )

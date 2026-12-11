@@ -97,20 +97,50 @@ def test_published_event_keeps_one_ticket(client):
     assert res.status_code == 409 and res.json()["error"]["code"] == "LAST_TICKET"
 
 
-def test_cancel_emails_registrants(client, monkeypatch):
+def capture_notices(monkeypatch):
     sent = []
-    monkeypatch.setattr("app.routers.events.send_cancellations", sent.extend)
+    monkeypatch.setattr("app.routers.events.send_notice", lambda notice, recipients: sent.append((notice, recipients)))
+    return sent
+
+
+def published_with_two(client):
     h, url, event = setup(client)
     ticket = add_ticket(client, h, url)
     client.post(f"{url}/publish", headers=h)
     register(client, event["slug"], ticket, email="a@x.com")
     register(client, event["slug"], ticket, email="b@x.com")
+    return h, url, event
+
+
+def test_cancel_emails_registrants(client, monkeypatch):
+    sent = capture_notices(monkeypatch)
+    h, url, event = published_with_two(client)
     assert client.post(f"{url}/cancel", headers=h).status_code == 200
-    assert sorted(m.to_email for m in sent) == ["a@x.com", "b@x.com"]
-    assert sent[0].event_slug == event["slug"]
+    (notice, recipients), = sent
+    assert notice.subject == "Cancelled: TechFest 2027" and notice.link.endswith(f"/event/{event['slug']}")
+    assert sorted(r.email for r in recipients) == ["a@x.com", "b@x.com"]
 
 
-def test_cancellation_email_failure_skips_only_that_person(monkeypatch):
+def test_detail_changes_email_registrants(client, monkeypatch):
+    sent = capture_notices(monkeypatch)
+    h, url, _ = published_with_two(client)
+    assert client.patch(url, json={"description": "Typo fix"}, headers=h).status_code == 200
+    assert sent == []  # text edits don't email anyone
+    assert client.patch(url, json={"venue": "Hall B"}, headers=h).status_code == 200
+    (notice, recipients), = sent
+    assert notice.subject == "Updated: TechFest 2027" and ("Venue", "Hall B") in notice.rows
+    assert len(recipients) == 2
+
+
+def test_capacity_cannot_drop_below_registrations(client):
+    h, url, _ = published_with_two(client)
+    res = client.patch(url, json={"max_registrations": 1}, headers=h)
+    assert res.status_code == 422 and res.json()["error"]["fields"]["max_registrations"] == "Must be at least 2."
+    assert client.patch(url, json={"max_registrations": 2}, headers=h).status_code == 200
+    assert client.patch(url, json={"max_registrations": None}, headers=h).status_code == 200  # back to ticket totals
+
+
+def test_notice_failure_skips_only_that_person(monkeypatch):
     from app.services import email_service
 
     sent = []
@@ -121,8 +151,8 @@ def test_cancellation_email_failure_skips_only_that_person(monkeypatch):
         sent.append((to_email, subject, body))
 
     monkeypatch.setattr(email_service, "_send", fake_send)
-    mails = [email_service.CancellationEmail(e, "<b>Ravi</b>", "Fest & Co", "fest") for e in ("bad@x.com", "ok@x.com")]
-    email_service.send_cancellations(mails)
+    people = [email_service.Recipient(e, "<b>Ravi</b>") for e in ("bad@x.com", "ok@x.com")]
+    email_service.send_notice(email_service.cancellation_notice("Fest & Co", "fest"), people)
     assert [s[0] for s in sent] == ["ok@x.com"] and sent[0][1] == "Cancelled: Fest & Co"
     assert "&lt;b&gt;Ravi" in sent[0][2] and "Fest &amp; Co" in sent[0][2]
 

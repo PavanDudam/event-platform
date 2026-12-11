@@ -11,7 +11,7 @@ from app.core.config import get_settings
 from app.core.deps import DbSession
 from app.core.errors import register_error_handlers
 from app.core.rate_limit import limiter, rate_limit_exceeded
-from app.routers import auth, dashboard, events, form, page, participants, public, tickets
+from app.routers import admin, auth, dashboard, events, form, page, participants, public, tickets
 
 logging.basicConfig(level=logging.INFO)
 
@@ -41,6 +41,7 @@ def create_app() -> FastAPI:
     app.include_router(public.router, prefix=API_PREFIX)
     app.include_router(participants.router, prefix=API_PREFIX)
     app.include_router(dashboard.router, prefix=API_PREFIX)
+    app.include_router(admin.router, prefix=API_PREFIX)
 
     @app.get("/health", tags=["meta"])
     def health(db: DbSession) -> dict[str, str]:

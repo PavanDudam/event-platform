@@ -23,6 +23,7 @@ from app.schemas.page_config import PageConfig
 from app.schemas.registration import RegistrationCreate
 from app.schemas.ticket import TicketCreate
 from app.services import auth_service, event_service, form_service, page_service, registration_service, ticket_service
+from scripts.progress import Progress
 
 DEMO_EMAIL = "demo@example.com"
 # Documented in the README as the reviewer login. Override with SEED_PASSWORD for a private copy.
@@ -88,7 +89,7 @@ def _create(db, org, tickets: list[tuple[str, str, int]], **fields) -> Event:
     return event
 
 
-def _register(db, event: Event, count: int, days_back: int, rng: random.Random) -> None:
+def _register(db, event: Event, count: int, days_back: int, rng: random.Random, progress: Progress | None = None) -> None:
     """Register through the real transaction, then spread created_at over the past days."""
     people = rng.sample([(f, l) for f in FIRST for l in LAST], count)
     for i, (first, last) in enumerate(people):
@@ -108,6 +109,8 @@ def _register(db, event: Event, count: int, days_back: int, rng: random.Random) 
         when = datetime.now(UTC) - timedelta(days=rng.uniform(0, days_back))
         db.execute(update(Registration).where(Registration.id == registration.id).values(created_at=when))
         db.commit()
+        if progress:
+            progress.step(f"{event.name}: registration {i + 1}/{count}")
 
 
 def main() -> None:
@@ -118,10 +121,13 @@ def main() -> None:
             print(f"Demo org {DEMO_EMAIL} already exists; nothing changed.")
             return
 
+        # 1 org + 4 events + 40 registrations
+        progress = Progress(total=45)
         org = auth_service.signup(db, SignupForm(
             name="KGRCET Tech Club", email=DEMO_EMAIL, phone="+919876543210", password=DEMO_PASSWORD,
             description="Student tech club running hackathons, workshops and meetups.",
         ), None)
+        progress.step("Created demo org")
 
         now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
         start = (now + timedelta(days=45)).replace(hour=3, minute=30)  # 09:00 IST
@@ -139,7 +145,8 @@ def main() -> None:
         form_service.replace_form(db, techfest, FormSchema.model_validate(FORM))
         page_service.replace_page(db, techfest, PageConfig.model_validate(PAGE))
         event_service.change_status(db, techfest, "publish")
-        _register(db, techfest, 28, days_back=14, rng=rng)
+        progress.step("Published TechFest 2027")
+        _register(db, techfest, 28, days_back=14, rng=rng, progress=progress)
 
         # 2. A past event with registrations (dates moved back after publishing, as if it already ran).
         meetup = _create(
@@ -150,7 +157,8 @@ def main() -> None:
         )
         form_service.replace_form(db, meetup, FormSchema.model_validate(FORM))
         event_service.change_status(db, meetup, "publish")
-        _register(db, meetup, 12, days_back=40, rng=rng)
+        progress.step("Published Monsoon Web Meetup")
+        _register(db, meetup, 12, days_back=40, rng=rng, progress=progress)
         past = now - timedelta(days=20)
         db.execute(update(Event).where(Event.id == meetup.id).values(starts_at=past, ends_at=past + timedelta(hours=3)))
         db.commit()
@@ -163,9 +171,11 @@ def main() -> None:
         )
         event_service.change_status(db, hack_night, "publish")
         event_service.change_status(db, hack_night, "cancel")
+        progress.step("Cancelled Winter Hack Night")
 
         # 4. A draft still being set up.
         _create(db, org, [], name="AI Workshop Series", category="Workshop", mode="online")
+        progress.finish("Created draft AI Workshop Series")
 
         print(f"Seeded demo org {DEMO_EMAIL} with 4 events. Public page: /event/{techfest.slug}")
     finally:

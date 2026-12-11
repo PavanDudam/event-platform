@@ -7,7 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Event, Organization, Registration, TicketCategory
-from app.schemas.participant import CategoryStats, DashboardSummary, EventStats, RecentRegistration
+from app.schemas.participant import CategoryStats, DashboardSummary, EventBrief, EventStats, RecentRegistration
 from app.services.registration_state import registration_state
 from app.services.ticket_service import registered_counts
 
@@ -40,14 +40,16 @@ def event_stats(db: Session, event: Event) -> EventStats:
 def dashboard_summary(db: Session, org: Organization) -> DashboardSummary:
     now = func.now()
     not_over = or_(Event.ends_at.is_(None), Event.ends_at >= now)  # in progress counts as upcoming
-    total, active, upcoming, past = db.execute(
+    total, live, ended = db.execute(
         select(
             func.count(),
             func.count().filter(Event.status == "published", not_over),
-            func.count().filter(not_over),
             func.count().filter(Event.ends_at < now),
         ).where(Event.org_id == org.id)
     ).one()
+    mine = select(Event).where(Event.org_id == org.id)
+    upcoming = db.scalars(mine.where(not_over).order_by(Event.starts_at.asc().nulls_last(), Event.id).limit(5))
+    past = db.scalars(mine.where(Event.ends_at < now).order_by(Event.ends_at.desc(), Event.id).limit(5))
     registrations = db.scalar(
         select(func.count()).select_from(Registration).join(Event).where(Event.org_id == org.id)
     )
@@ -68,9 +70,11 @@ def dashboard_summary(db: Session, org: Organization) -> DashboardSummary:
     ).all()
     return DashboardSummary(
         total_events=total,
-        active_events=active,
-        upcoming_events=upcoming,
-        past_events=past,
+        live_events=live,
+        not_live_events=total - live - ended,
+        ended_events=ended,
+        upcoming=[EventBrief.model_validate(e, from_attributes=True) for e in upcoming],
+        past=[EventBrief.model_validate(e, from_attributes=True) for e in past],
         total_registrations=registrations or 0,
         recent_registrations=[RecentRegistration.model_validate(r._asdict()) for r in recent],
     )

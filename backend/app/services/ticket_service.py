@@ -115,5 +115,7 @@ def delete_ticket(db: Session, event: Event, ticket_id: uuid.UUID) -> None:
     ticket = _get_ticket(db, event, ticket_id)
     if registered_counts(db, event.id).get(ticket.id, 0):
         raise Conflict("This category has registrations and can't be deleted.", code="TICKET_HAS_REGISTRATIONS")
+    if event.status == "published" and db.scalar(select(func.count()).where(TicketCategory.event_id == event.id)) == 1:
+        raise Conflict("A published event needs at least one ticket category.", code="LAST_TICKET")
     db.delete(ticket)
     db.commit()

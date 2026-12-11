@@ -21,7 +21,7 @@ def test_seed_creates_demo_data_once(client, capsys):
     assert login.status_code == 200
     h = {"Authorization": f"Bearer {login.json()['access_token']}"}
     summary = client.get("/api/v1/dashboard/summary", headers=h).json()
-    assert (summary["past_events"], summary["total_registrations"]) == (1, 40)
+    assert (summary["ended_events"], summary["total_registrations"]) == (1, 40)
 
     page = client.get("/api/v1/public/events/techfest-2027").json()
     assert page["registration_state"]["open"] and len(page["page_config"]["sections"]) == 6

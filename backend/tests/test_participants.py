@@ -83,8 +83,11 @@ def test_dashboard_summary(client):
     h, _, event, (general, _) = published(client)
     create(client, h, name="Old Meetup", starts_at="2020-01-01T09:00:00Z", ends_at="2020-01-01T18:00:00Z")
     register(client, event["slug"], general)
+    create(client, h, name="Draft Night", starts_at=None, ends_at=None)  # undated: sorts last
     summary = client.get("/api/v1/dashboard/summary", headers=h).json()
-    assert {k: summary[k] for k in ("total_events", "active_events", "upcoming_events", "past_events", "total_registrations")} == {
-        "total_events": 2, "active_events": 1, "upcoming_events": 1, "past_events": 1, "total_registrations": 1,
+    assert {k: summary[k] for k in ("total_events", "live_events", "not_live_events", "ended_events", "total_registrations")} == {
+        "total_events": 3, "live_events": 1, "not_live_events": 1, "ended_events": 1, "total_registrations": 1,
     }
+    assert [e["name"] for e in summary["upcoming"]] == ["TechFest 2027", "Draft Night"]
+    assert [e["name"] for e in summary["past"]] == ["Old Meetup"]
     assert summary["recent_registrations"][0]["event_name"] == "TechFest 2027"

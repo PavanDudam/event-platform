@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { isEnded, isPast } from '@/lib/datetime'
 import type { LifecycleAction, OrgEvent } from '@/types/api'
 
 import { useEvent } from './useEvent'
@@ -54,13 +55,15 @@ export function SettingsTab() {
   })
   const busy = action.isPending
   const run = (a: LifecycleAction) => action.mutate(a)
+  // The server refuses close, reopen and cancel once the event is over (EVENT_ENDED).
+  const over = isPast(event.ends_at)
 
   return (
     <div className="grid gap-6">
       <Card>
         <CardHeader>
           <CardTitle>Status</CardTitle>
-          <CardDescription>{STATUS_HELP[event.status]}</CardDescription>
+          <CardDescription>{isEnded(event) ? ENDED_HELP : STATUS_HELP[event.status]}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           {problems.length > 0 && (
@@ -79,7 +82,7 @@ export function SettingsTab() {
                 Publish
               </Button>
             )}
-            {event.status === 'published' &&
+            {event.status === 'published' && !over &&
               (event.registrations_closed ? (
                 <Button disabled={busy} onClick={() => run('reopen-registrations')}>
                   Reopen registrations
@@ -94,11 +97,11 @@ export function SettingsTab() {
                 Unpublish
               </Button>
             )}
-            {(event.status === 'published' || event.status === 'unpublished') && (
+            {(event.status === 'published' || event.status === 'unpublished') && !over && (
               <ConfirmButton
                 label="Cancel event"
                 title={`Cancel “${event.name}”?`}
-                description="The public page will say the event is cancelled and registration stops. Registrations are kept, but participants are not notified. This can't be undone."
+                description="The public page will say the event is cancelled and registration stops. Registrations are kept and every participant gets a cancellation email. This can't be undone."
                 confirmLabel="Cancel event"
                 disabled={busy}
                 onConfirm={() => run('cancel')}
@@ -111,6 +114,8 @@ export function SettingsTab() {
     </div>
   )
 }
+
+const ENDED_HELP = 'This event has ended. Its page stays up with registration closed; unpublish it to hide the page.'
 
 const STATUS_HELP: Record<OrgEvent['status'], string> = {
   draft: 'Only you can see this event. Publish it to open the public page and registration.',

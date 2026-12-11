@@ -1,11 +1,12 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Query, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, Query, Response, UploadFile, status
 
 from app.core.deps import CurrentOrg, DbSession, OwnedEvent
 from app.schemas.common import Page
 from app.schemas.event import EventCreate, EventOut, EventStatus, EventUpdate
 from app.services import event_service
+from app.services.email_service import send_cancellations
 from app.services.storage_service import MAX_IMAGE_BYTES
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -66,8 +67,10 @@ def reopen_registrations(db: DbSession, event: OwnedEvent) -> EventOut:
 
 
 @router.post("/{event_id}/cancel")
-def cancel(db: DbSession, event: OwnedEvent) -> EventOut:
-    return EventOut.model_validate(event_service.change_status(db, event, "cancel"))
+def cancel(db: DbSession, event: OwnedEvent, background: BackgroundTasks) -> EventOut:
+    event = event_service.change_status(db, event, "cancel")
+    background.add_task(send_cancellations, event_service.cancellation_notices(db, event))
+    return EventOut.model_validate(event)
 
 
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)

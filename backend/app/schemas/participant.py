@@ -44,10 +44,22 @@ class RecentRegistration(BaseModel):
     created_at: datetime
 
 
+class EventBrief(BaseModel):
+    id: uuid.UUID
+    name: str
+    status: str
+    starts_at: datetime | None
+    ends_at: datetime | None
+    timezone: str
+
+
 class DashboardSummary(BaseModel):
+    # live + not_live + ended == total, so the cards never overlap (D58)
     total_events: int
-    active_events: int  # published and not over
-    upcoming_events: int
-    past_events: int
+    live_events: int  # published and not over
+    not_live_events: int  # not over, but draft, unpublished or cancelled
+    ended_events: int
+    upcoming: list[EventBrief]  # next 5 not over, soonest first
+    past: list[EventBrief]  # last 5 ended, latest first
     total_registrations: int
     recent_registrations: list[RecentRegistration]

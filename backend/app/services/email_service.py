@@ -1,4 +1,4 @@
-"""Confirmation email (ARCHITECTURE.md section 15). Runs as a background task after the
+"""Confirmation and cancellation emails (ARCHITECTURE.md section 15). Runs as a background task after the
 registration commits, so it gets plain values, not ORM objects, and never raises."""
 
 import html
@@ -61,27 +61,60 @@ def _render(mail: ConfirmationEmail, link: str) -> tuple[str, str, str]:
     return subject, text, body
 
 
-def send_confirmation(mail: ConfirmationEmail) -> None:
+def _send(to_email: str, to_name: str, subject: str, text: str, body: str) -> None:
+    """Raises on failure; callers log without PII."""
     settings = get_settings()
-    link = f"{settings.public_app_url}/registration/{mail.reg_code}"
-    subject, text, body = _render(mail, link)
+    if settings.email_backend != "brevo":
+        logger.info("Email (console backend) to %s:\n%s\n%s", to_email, subject, text)
+        return
+    res = httpx.post(
+        BREVO_URL,
+        headers={"api-key": settings.brevo_api_key},
+        json={
+            "sender": {"email": settings.email_from, "name": settings.email_from_name},
+            "to": [{"email": to_email, "name": to_name}],
+            "subject": subject,
+            "textContent": text,
+            "htmlContent": body,
+        },
+        timeout=10,
+    )
+    res.raise_for_status()
+
+
+def send_confirmation(mail: ConfirmationEmail) -> None:
+    link = f"{get_settings().public_app_url}/registration/{mail.reg_code}"
     try:
-        if settings.email_backend == "brevo":
-            res = httpx.post(
-                BREVO_URL,
-                headers={"api-key": settings.brevo_api_key},
-                json={
-                    "sender": {"email": settings.email_from, "name": settings.email_from_name},
-                    "to": [{"email": mail.to_email, "name": mail.to_name}],
-                    "subject": subject,
-                    "textContent": text,
-                    "htmlContent": body,
-                },
-                timeout=10,
-            )
-            res.raise_for_status()
-        else:
-            logger.info("Confirmation email (console backend) to %s:\n%s\n%s", mail.to_email, subject, text)
+        _send(mail.to_email, mail.to_name, *_render(mail, link))
     except Exception:
         # A failed email never affects the registration (D13). No PII in the log, only the code.
         logger.exception("Confirmation email failed for registration %s", mail.reg_code)
+
+
+@dataclass
+class CancellationEmail:
+    to_email: str
+    to_name: str
+    event_name: str
+    event_slug: str
+
+
+def send_cancellations(mails: list[CancellationEmail]) -> None:
+    """One email per registrant, sent one after another (D57). A failure skips that person only."""
+    failed = 0
+    for mail in mails:
+        link = f"{get_settings().public_app_url}/event/{mail.event_slug}"
+        subject = f"Cancelled: {mail.event_name}"
+        text = f"Hi {mail.to_name},\n\nThe organizer has cancelled {mail.event_name}. Sorry for the inconvenience.\n\nEvent page: {link}\n"
+        body = (
+            f'<div style="font-family:sans-serif;font-size:15px;color:#111">'
+            f"<p>Hi {html.escape(mail.to_name)},</p>"
+            f"<p>The organizer has cancelled <b>{html.escape(mail.event_name)}</b>. Sorry for the inconvenience.</p>"
+            f'<p><a href="{html.escape(link)}">View the event page</a></p></div>'
+        )
+        try:
+            _send(mail.to_email, mail.to_name, subject, text, body)
+        except Exception:
+            failed += 1
+    if failed:
+        logger.error("Cancellation email failed for %d of %d registrants of %s", failed, len(mails), mails[0].event_slug)

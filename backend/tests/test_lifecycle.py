@@ -1,7 +1,7 @@
 """Publish checks and the status state machine (ARCHITECTURE.md section 7)."""
 
 from tests.test_events import create, org_headers
-from tests.test_registration import PUBLIC, register
+from tests.test_registration import PUBLIC, register, set_event
 
 
 def setup(client, **overrides):
@@ -61,3 +61,78 @@ def test_tickets_and_media_routes_still_reachable(client):
     # The lifecycle routes sit next to /tickets, /banner and /logo; make sure none shadows the others.
     h, url, _ = setup(client)
     assert client.post(f"{url}/tickets", json={"name": "VIP", "quantity": 1}, headers=h).status_code == 201
+
+
+def test_published_event_edits_keep_publish_rules(client):
+    h, url, _ = setup(client)
+    add_ticket(client, h, url)
+    assert client.post(f"{url}/publish", headers=h).status_code == 200
+
+    for body, field in [
+        ({"venue": None}, "venue"),
+        ({"mode": "online"}, "online_link"),
+        ({"starts_at": "2020-01-01T09:00:00Z"}, "starts_at"),
+        ({"reg_end_at": "2099-01-01T00:00:00Z"}, "reg_end_at"),
+    ]:
+        res = client.patch(url, json=body, headers=h)
+        assert res.status_code == 422 and field in res.json()["error"]["fields"], (body, res.text)
+    assert client.get(url, headers=h).json()["venue"]  # nothing was saved
+
+    # Drafts stay free to edit.
+    draft = create(client, h, name="Draft").json()
+    assert client.patch(f"/api/v1/events/{draft['id']}", json={"venue": None}, headers=h).status_code == 200
+
+    # An event already in progress (start in the past) can still be edited, but not have its start moved.
+    set_event(url.rsplit("/", 1)[1], starts_at="2020-01-01T09:00:00Z")
+    assert client.patch(url, json={"description": "Updated"}, headers=h).status_code == 200
+    assert client.patch(url, json={"starts_at": "2020-02-01T09:00:00Z"}, headers=h).status_code == 422
+
+
+def test_published_event_keeps_one_ticket(client):
+    h, url, _ = setup(client)
+    first, second = add_ticket(client, h, url), client.post(f"{url}/tickets", json={"name": "VIP", "quantity": 1}, headers=h).json()["id"]
+    assert client.post(f"{url}/publish", headers=h).status_code == 200
+    assert client.delete(f"{url}/tickets/{second}", headers=h).status_code == 204
+    res = client.delete(f"{url}/tickets/{first}", headers=h)
+    assert res.status_code == 409 and res.json()["error"]["code"] == "LAST_TICKET"
+
+
+def test_cancel_emails_registrants(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr("app.routers.events.send_cancellations", sent.extend)
+    h, url, event = setup(client)
+    ticket = add_ticket(client, h, url)
+    client.post(f"{url}/publish", headers=h)
+    register(client, event["slug"], ticket, email="a@x.com")
+    register(client, event["slug"], ticket, email="b@x.com")
+    assert client.post(f"{url}/cancel", headers=h).status_code == 200
+    assert sorted(m.to_email for m in sent) == ["a@x.com", "b@x.com"]
+    assert sent[0].event_slug == event["slug"]
+
+
+def test_cancellation_email_failure_skips_only_that_person(monkeypatch):
+    from app.services import email_service
+
+    sent = []
+
+    def fake_send(to_email, to_name, subject, text, body):
+        if to_email == "bad@x.com":
+            raise RuntimeError("boom")
+        sent.append((to_email, subject, body))
+
+    monkeypatch.setattr(email_service, "_send", fake_send)
+    mails = [email_service.CancellationEmail(e, "<b>Ravi</b>", "Fest & Co", "fest") for e in ("bad@x.com", "ok@x.com")]
+    email_service.send_cancellations(mails)
+    assert [s[0] for s in sent] == ["ok@x.com"] and sent[0][1] == "Cancelled: Fest & Co"
+    assert "&lt;b&gt;Ravi" in sent[0][2] and "Fest &amp; Co" in sent[0][2]
+
+
+def test_ended_event_only_unpublishes(client):
+    h, url, _ = setup(client)
+    add_ticket(client, h, url)
+    client.post(f"{url}/publish", headers=h)
+    set_event(url.rsplit("/", 1)[1], starts_at="2020-01-01T09:00:00Z", ends_at="2020-01-01T18:00:00Z")
+    for action in ("cancel", "close-registrations"):
+        res = client.post(f"{url}/{action}", headers=h)
+        assert res.status_code == 409 and res.json()["error"]["code"] == "EVENT_ENDED"
+    assert client.post(f"{url}/unpublish", headers=h).status_code == 200

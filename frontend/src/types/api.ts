@@ -219,6 +219,7 @@ export interface DashboardSummary {
   ended_events: number
   upcoming: EventBrief[]
   past: EventBrief[]
+  unpublished_soon: EventBrief[]
   total_registrations: number
   recent_registrations: {
     reg_code: string

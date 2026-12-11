@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { PlusIcon } from 'lucide-react'
+import { AlertTriangleIcon, PlusIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { getDashboardSummary } from '@/api/events'
@@ -46,6 +46,7 @@ export function DashboardPage() {
         <EmptyState title="No events yet" description="Create your first event to start collecting registrations." action={createButton} />
       ) : (
         <>
+          {s!.unpublished_soon.length > 0 && <UnpublishedSoon events={s!.unpublished_soon} />}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {[
               ['Total events', s!.total_events, '/app/events'],
@@ -142,5 +143,31 @@ function EventList({ title, events, empty, more }: { title: string; events: Even
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** Drafts and unpublished events starting within 7 days: a nudge in case the organizer forgot to publish (D64). */
+function UnpublishedSoon({ events }: { events: EventBrief[] }) {
+  const n = events.length
+  return (
+    <div role="status" className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+      <AlertTriangleIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <div className="grid min-w-0 gap-1">
+        <p className="font-medium">
+          {n === 1 ? '1 event starts' : `${n} events start`} within a week but {n === 1 ? "isn't" : "aren't"} published yet
+        </p>
+        <ul className="grid gap-0.5">
+          {events.map((e) => (
+            <li key={e.id}>
+              <Link to={`/app/events/${e.id}/settings`} className="font-medium underline underline-offset-4">
+                {e.name}
+              </Link>
+              {' · '}
+              {formatEventTime(e.starts_at!, e.timezone)}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   )
 }

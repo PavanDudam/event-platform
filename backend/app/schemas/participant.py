@@ -61,5 +61,6 @@ class DashboardSummary(BaseModel):
     ended_events: int
     upcoming: list[EventBrief]  # next 5 not over, soonest first
     past: list[EventBrief]  # last 5 ended, latest first
+    unpublished_soon: list[EventBrief]  # draft or unpublished, starting within 7 days
     total_registrations: int
     recent_registrations: list[RecentRegistration]
